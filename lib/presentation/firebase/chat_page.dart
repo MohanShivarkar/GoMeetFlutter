@@ -9,7 +9,8 @@ import 'package:dating/presentation/firebase/videocall_screen.dart';
 import 'package:dating/presentation/screens/AudioCall/audio_callingscreen.dart';
 import 'package:dating/presentation/screens/BottomNavBar/homeProvider/homeprovier.dart';
 import 'package:dating/presentation/screens/other/premium/premium.dart';
-import 'package:dating/presentation/widgets/other_widget.dart';
+import 'package:dating/core/web_call_helper.dart';
+import 'package:dio/dio.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart' as emoji;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -33,6 +34,7 @@ import 'package:flutter/foundation.dart' as foundation;
 import '../../core/app_download_helper.dart';
 
 import '../widgets/main_button.dart';
+import '../widgets/other_widget.dart';
 
 class ChattingPage extends StatefulWidget {
   static String? activeChatUserId;
@@ -556,12 +558,241 @@ class _ChattingPageState extends State<ChattingPage> {
     );
   }
 
+  Future<void> _checkPresenceAndCall({
+    required BuildContext context,
+    required String myUid,
+    required String myName,
+    required String myPic,
+    required String targetUid,
+    required String targetName,
+    required String callType,
+  }) async {
+    chattingProvider.updateIsLoading(true);
+    try {
+      // 1. Check receiver's live presence
+      bool isReceiverOnline = false;
+      try {
+        final presenceSnap = await FirebaseFirestore.instance.collection("datingUser").doc(targetUid).get();
+        if (presenceSnap.exists && presenceSnap.data() != null) {
+          final data = presenceSnap.data()!;
+          final isOnline = data["isOnline"] == true;
+          final lastActive = data["lastActive"];
+          if (isOnline) {
+            if (lastActive is Timestamp) {
+              final diff = DateTime.now().difference(lastActive.toDate()).inSeconds;
+              isReceiverOnline = diff < 60;
+            } else {
+              isReceiverOnline = true;
+            }
+          }
+        }
+      } catch (e) {
+        print("Presence check error: $e");
+      }
+
+      List<String> ids = [myUid, targetUid];
+      ids.sort();
+      final String channelId = ids.join("_");
+
+      // 2. If receiver is online, proceed to direct Agora call
+      if (isReceiverOnline) {
+        // Send call signaling
+        await FirebaseFirestore.instance.collection("user_calls").doc(targetUid).set({
+          "channel": channelId,
+          "callerId": myUid,
+          "callerName": myName,
+          "callerPic": myPic,
+          "callType": callType,
+          "status": "ringing",
+          "timestamp": FieldValue.serverTimestamp(),
+        });
+
+        if (callType == "video") {
+          await isvc(channelId, true);
+          if (!mounted) return;
+          Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId)));
+        } else {
+          await isAudio(channelId, null);
+          if (!mounted) return;
+          final callUserData = {
+            "id": targetUid,
+            "receiverId": targetUid,
+            "name": targetName,
+            "senderName": targetName,
+            "pro_pic": widget.proPic,
+            "propic": widget.proPic,
+          };
+          Navigator.push(context, MaterialPageRoute(builder: (c) => AudioCallingScreen(userData: callUserData, channel: channelId)));
+        }
+        return;
+      }
+
+      // 3. If receiver is offline / away, prepare WhatsApp alert
+      chattingProvider.updateIsLoading(false);
+      String whatsappLink = "";
+      try {
+        final res = await Dio().post(
+          "${Config.baseUrl}notify_call_whatsapp.php",
+          data: {
+            "target_uid": targetUid,
+            "caller_name": myName,
+            "call_type": callType,
+            "channel_id": channelId,
+          },
+        );
+        if (res.data != null && res.data["whatsapp_link"] != null) {
+          whatsappLink = res.data["whatsapp_link"].toString();
+        }
+      } catch (e) {
+        print("Failed to fetch WhatsApp notify link: $e");
+      }
+
+      // 4. Show friendly away dialog with 1-tap WhatsApp button
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (dialogCtx) => AlertDialog(
+          backgroundColor: const Color(0xFF1E2428),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: Colors.white.withOpacity(0.12)),
+          ),
+          contentPadding: const EdgeInsets.all(22),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withOpacity(0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.phone_paused_rounded, color: Colors.amber, size: 24),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  "$targetName is Away",
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "$targetName is currently offline or their screen is locked.",
+                style: const TextStyle(fontSize: 14, color: Colors.white70, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF00A884).withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF00A884).withOpacity(0.3)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.mark_chat_unread_rounded, color: Color(0xFF00A884), size: 20),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        "Send an instant WhatsApp message with the call link so they can join right now!",
+                        style: TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              if (whatsappLink.isNotEmpty)
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(dialogCtx);
+                      WebCallHelper.openUrl(whatsappLink);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF00A884),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                      elevation: 2,
+                    ),
+                    icon: const Icon(Icons.chat_bubble_rounded, size: 18),
+                    label: const Text(
+                      "Alert on WhatsApp",
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                height: 40,
+                child: TextButton.icon(
+                  onPressed: () async {
+                    Navigator.pop(dialogCtx);
+                    chattingProvider.updateIsLoading(true);
+                    try {
+                      await FirebaseFirestore.instance.collection("user_calls").doc(targetUid).set({
+                        "channel": channelId,
+                        "callerId": myUid,
+                        "callerName": myName,
+                        "callerPic": myPic,
+                        "callType": callType,
+                        "status": "ringing",
+                        "timestamp": FieldValue.serverTimestamp(),
+                      });
+                      if (callType == "video") {
+                        await isvc(channelId, true);
+                        if (!mounted) return;
+                        Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId)));
+                      } else {
+                        await isAudio(channelId, null);
+                        if (!mounted) return;
+                        final callUserData = {
+                          "id": targetUid,
+                          "receiverId": targetUid,
+                          "name": targetName,
+                          "senderName": targetName,
+                          "pro_pic": widget.proPic,
+                          "propic": widget.proPic,
+                        };
+                        Navigator.push(context, MaterialPageRoute(builder: (c) => AudioCallingScreen(userData: callUserData, channel: channelId)));
+                      }
+                    } finally {
+                      chattingProvider.updateIsLoading(false);
+                    }
+                  },
+                  icon: const Icon(Icons.ring_volume_rounded, size: 16, color: Colors.white54),
+                  label: const Text(
+                    "Try Calling Anyway",
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (err) {
+      print("Call dispatch error: $err");
+      Fluttertoast.showToast(msg: "Call error: ${err.toString()}");
+    } finally {
+      chattingProvider.updateIsLoading(false);
+    }
+  }
+
   PreferredSizeWidget appbar({required String resiverUserId,required String resiverUseremail,required String proPic,required context}) {
     return AppBar(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      leading: const BackButtons(),
+      leading: BackButtons(),
       title: BlocBuilder<HomePageCubit, HomePageStates>(
           builder: (context1, state) {
             if (state is HomeCompleteState) {
@@ -595,12 +826,37 @@ class _ChattingPageState extends State<ChattingPage> {
                           height: 3,
                         ),
 
-                        // data["isOnline"] == true
-                        //     ? Text(
-                        //   "Online",
-                        //   style: Theme.of(context).textTheme.bodySmall!.copyWith(color: Colors.green),
-                        // )
-                        //     :  const SizedBox()
+                        StreamBuilder<DocumentSnapshot>(
+                          stream: FirebaseFirestore.instance.collection("datingUser").doc(resiverUserId).snapshots(),
+                          builder: (ctx, snap) {
+                            if (!snap.hasData || snap.data?.data() == null) {
+                              return const SizedBox.shrink();
+                            }
+                            final uData = snap.data!.data() as Map<String, dynamic>;
+                            final isOnline = uData["isOnline"] == true;
+                            return Row(
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: isOnline ? const Color(0xFF00A884) : Colors.grey,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  isOnline ? "Online" : "Away",
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: isOnline ? const Color(0xFF00A884) : Colors.grey,
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
 
                       ],
                     ),
@@ -610,64 +866,24 @@ class _ChattingPageState extends State<ChattingPage> {
                       onTap: () async {
                         if (state.homeData.audioVideo == "0") {
                           Navigator.pushNamed(context, PremiumScreen.premiumScreenRoute);
-                        }
-                        else {
-                          chattingProvider.updateIsLoading(true);
-                          try {
-                            final homeProv = Provider.of<HomeProvider>(context, listen: false);
-                            String myUid = (homeProv.uid ?? "").toString();
-                            if (myUid.isEmpty && homeProv.userlocalData.userLogin?.id != null) {
-                              myUid = homeProv.userlocalData.userLogin!.id.toString();
-                            }
-                            final myName = homeProv.userlocalData.userLogin?.name ?? 'User';
-                            final myPic = homeProv.userlocalData.userLogin?.otherPic ?? (homeProv.userlocalData.userLogin?.profilePic?.toString() ?? '');
-
-                            List<String> ids = [myUid, resiverUserId];
-                            ids.sort();
-                            String vcRoomId = ids.join("_");
-
-                            // 1. Send call signaling document to receiver's inbox
-                            try {
-                              await FirebaseFirestore.instance.collection("user_calls").doc(resiverUserId).set({
-                                "channel": vcRoomId,
-                                "callerId": myUid,
-                                "callerName": myName,
-                                "callerPic": myPic,
-                                "callType": "audio",
-                                "status": "ringing",
-                                "timestamp": FieldValue.serverTimestamp(),
-                              });
-                            } catch (e) {
-                              print("Error writing user_calls signal: $e");
-                            }
-
-                            // 2. Set channel status
-                            try {
-                              await isAudio(vcRoomId, null);
-                            } catch (e) {
-                              print("Error setting isAudio: $e");
-                            }
-
-                            final callUserData = {
-                              "id": resiverUserId,
-                              "receiverId": resiverUserId,
-                              "name": resiverUseremail,
-                              "senderName": resiverUseremail,
-                              "pro_pic": widget.proPic,
-                              "propic": widget.proPic,
-                            };
-
-                            Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => AudioCallingScreen(userData: callUserData, channel: vcRoomId),
-                                ));
-                          } catch (e) {
-                            print("Audio call error: $e");
-                            Fluttertoast.showToast(msg: "Call error: ${e.toString()}");
-                          } finally {
-                            chattingProvider.updateIsLoading(false);
+                        } else {
+                          final homeProv = Provider.of<HomeProvider>(context, listen: false);
+                          String myUid = (homeProv.uid ?? "").toString();
+                          if (myUid.isEmpty && homeProv.userlocalData.userLogin?.id != null) {
+                            myUid = homeProv.userlocalData.userLogin!.id.toString();
                           }
+                          final myName = homeProv.userlocalData.userLogin?.name ?? 'User';
+                          final myPic = homeProv.userlocalData.userLogin?.otherPic ?? (homeProv.userlocalData.userLogin?.profilePic?.toString() ?? '');
+
+                          await _checkPresenceAndCall(
+                            context: context,
+                            myUid: myUid,
+                            myName: myName,
+                            myPic: myPic,
+                            targetUid: resiverUserId,
+                            targetName: resiverUseremail,
+                            callType: "audio",
+                          );
                         }
                       },
                       child: SvgPicture.asset(
@@ -681,51 +897,24 @@ class _ChattingPageState extends State<ChattingPage> {
                       onTap: () async {
                         if (state.homeData.audioVideo == "0") {
                           Navigator.pushNamed(context, PremiumScreen.premiumScreenRoute);
-                        }
-                        else {
-                          chattingProvider.updateIsLoading(true);
-                          try {
-                            final homeProv = Provider.of<HomeProvider>(context, listen: false);
-                            String myUid = (homeProv.uid ?? "").toString();
-                            if (myUid.isEmpty && homeProv.userlocalData.userLogin?.id != null) {
-                              myUid = homeProv.userlocalData.userLogin!.id.toString();
-                            }
-                            final myName = homeProv.userlocalData.userLogin?.name ?? 'User';
-                            final myPic = homeProv.userlocalData.userLogin?.otherPic ?? (homeProv.userlocalData.userLogin?.profilePic?.toString() ?? '');
-
-                            List<String> ids = [myUid, resiverUserId];
-                            ids.sort();
-                            String vcRoomId = ids.join("_");
-
-                            // 1. Send call signaling document to receiver's inbox
-                            try {
-                              await FirebaseFirestore.instance.collection("user_calls").doc(resiverUserId).set({
-                                "channel": vcRoomId,
-                                "callerId": myUid,
-                                "callerName": myName,
-                                "callerPic": myPic,
-                                "callType": "video",
-                                "status": "ringing",
-                                "timestamp": FieldValue.serverTimestamp(),
-                              });
-                            } catch (e) {
-                              print("Error writing user_calls signal: $e");
-                            }
-
-                            // 2. Set video channel status
-                            try {
-                              await isvc(vcRoomId, true);
-                            } catch (e) {
-                              print("Error setting isvc: $e");
-                            }
-
-                            Navigator.push(context, MaterialPageRoute(builder: (context) => VideoCall(channel: vcRoomId),));
-                          } catch (e) {
-                            print("Video call error: $e");
-                            Fluttertoast.showToast(msg: "Call error: ${e.toString()}");
-                          } finally {
-                            chattingProvider.updateIsLoading(false);
+                        } else {
+                          final homeProv = Provider.of<HomeProvider>(context, listen: false);
+                          String myUid = (homeProv.uid ?? "").toString();
+                          if (myUid.isEmpty && homeProv.userlocalData.userLogin?.id != null) {
+                            myUid = homeProv.userlocalData.userLogin!.id.toString();
                           }
+                          final myName = homeProv.userlocalData.userLogin?.name ?? 'User';
+                          final myPic = homeProv.userlocalData.userLogin?.otherPic ?? (homeProv.userlocalData.userLogin?.profilePic?.toString() ?? '');
+
+                          await _checkPresenceAndCall(
+                            context: context,
+                            myUid: myUid,
+                            myName: myName,
+                            myPic: myPic,
+                            targetUid: resiverUserId,
+                            targetName: resiverUseremail,
+                            callType: "video",
+                          );
                         }
                       },
                       child: SvgPicture.asset(

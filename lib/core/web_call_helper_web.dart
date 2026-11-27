@@ -35,4 +35,20 @@ class WebCallHelper {
       }
     } catch (_) {}
   }
+
+  static void openUrl(String url) {
+    try {
+      if (js.context.hasProperty('window')) {
+        js.context['window'].callMethod('open', [url, '_blank']);
+      }
+    } catch (_) {}
+  }
+
+  static void trackUserPresence(String uid) {
+    try {
+      if (js.context.hasProperty('agoraWebBridge')) {
+        js.context['agoraWebBridge'].callMethod('trackUserPresence', [uid]);
+      }
+    } catch (_) {}
+  }
 }

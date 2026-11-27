@@ -396,5 +396,40 @@ window.agoraWebBridge = {
     } catch (e) {
       console.warn("[AgoraWeb] switchCamera error:", e);
     }
+  },
+
+  trackUserPresence: function(uid) {
+    if (!uid) return;
+    window._lovecloud_uid = uid;
+    console.log("[AgoraWeb] Tracking presence for UID:", uid);
   }
 };
+
+// Global PWA visibility listener for accurate online/offline status
+document.addEventListener("visibilitychange", function() {
+  const uid = window._lovecloud_uid;
+  if (!uid) return;
+  const isOnline = document.visibilityState === "visible";
+  try {
+    if (window.firebase && window.firebase.firestore) {
+      window.firebase.firestore().collection("datingUser").doc(String(uid)).set({
+        isOnline: isOnline,
+        lastActive: new Date()
+      }, { merge: true });
+    }
+  } catch(e) {}
+});
+
+window.addEventListener("beforeunload", function() {
+  const uid = window._lovecloud_uid;
+  if (!uid) return;
+  try {
+    if (window.firebase && window.firebase.firestore) {
+      window.firebase.firestore().collection("datingUser").doc(String(uid)).set({
+        isOnline: false,
+        lastActive: new Date()
+      }, { merge: true });
+    }
+  } catch(e) {}
+});
+

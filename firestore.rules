@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // User online status, FCM token & directory
+    match /datingUser/{userId} {
+      allow read, write: if true;
+    }
+
+    // Chat rooms, messages & call signaling
+    match /chat_rooms/{chatRoomId} {
+      allow read, write: if true;
+
+      // Realtime messages subcollection
+      match /message/{messageId} {
+        allow read, write: if true;
+      }
+
+      // Video & Audio call signaling
+      match /isVcAvailable/{channelId} {
+        allow read, write: if true;
+      }
+    }
+
+    // Call signaling collection for incoming calls
+    match /user_calls/{userId} {
+      allow read, write: if true;
+    }
+  }
+}

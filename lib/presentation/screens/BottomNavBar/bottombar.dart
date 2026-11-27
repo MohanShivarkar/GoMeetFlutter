@@ -372,6 +372,7 @@ class _BottomBarState extends State<BottomBar> {
       }
       if (uid.isNotEmpty) {
         _currentUserUid = uid;
+        WebCallHelper.trackUserPresence(uid);
         _updateUserPresence(uid, true);
         _listenForCalls(uid);
         _listenForIncomingMessages(uid);

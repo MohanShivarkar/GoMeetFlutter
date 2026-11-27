@@ -47,10 +47,7 @@ class DefaultFirebaseOptions {
   }
 
   /// Web platform Firebase configuration.
-  ///
-  /// Values confirmed from Firebase project `lovecloud-3c7a2`:
-  ///   apiKey, authDomain, projectId, storageBucket, messagingSenderId —
-  ///   all sourced from Firebase Console → Project Settings → Your Apps → Web App.
+  /// Web platform Firebase configuration for LoveCloud (lovecloud-bc2f8).
   static const FirebaseOptions web = FirebaseOptions(
     apiKey: 'AIzaSyDX-O6BKjk1_b9xfBcIgQluuXdLHBPLwAQ',
     authDomain: 'lovecloud-bc2f8.firebaseapp.com',
@@ -61,21 +58,19 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDiwebltRgWVv7i_i5ReeoY1K3UKwwF2FU',
-    appId: '1:319710447950:android:4552bb9d524b911ba2f61f',
-    messagingSenderId: '319710447950',
-    projectId: 'redbus-3ec46',
-    storageBucket: 'redbus-3ec46.appspot.com',
+    apiKey: 'AIzaSyDX-O6BKjk1_b9xfBcIgQluuXdLHBPLwAQ',
+    appId: '1:1010945549364:android:8d373ec46f0571e78d5661',
+    messagingSenderId: '1010945549364',
+    projectId: 'lovecloud-bc2f8',
+    storageBucket: 'lovecloud-bc2f8.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyCZ-YvGGlTSZh1IcX9OraGn_csnPfpRlM4',
-    appId: '1:319710447950:ios:33256ef735bf5158a2f61f',
-    messagingSenderId: '319710447950',
-    projectId: 'redbus-3ec46',
-    storageBucket: 'redbus-3ec46.appspot.com',
-    androidClientId: '319710447950-2ltd456epi1h5g6igoaqsiv2efj4cepg.apps.googleusercontent.com',
-    iosClientId: '319710447950-7o1oapai6u596493ehbee68t5a4l5ijk.apps.googleusercontent.com',
-    iosBundleId: 'com.example.gomeet',
+    apiKey: 'AIzaSyDX-O6BKjk1_b9xfBcIgQluuXdLHBPLwAQ',
+    appId: '1:1010945549364:ios:8d373ec46f0571e78d5661',
+    messagingSenderId: '1010945549364',
+    projectId: 'lovecloud-bc2f8',
+    storageBucket: 'lovecloud-bc2f8.firebasestorage.app',
+    iosBundleId: 'com.lovecloud',
   );
 }

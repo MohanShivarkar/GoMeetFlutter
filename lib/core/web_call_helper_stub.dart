@@ -4,4 +4,6 @@ class WebCallHelper {
   static void showWebNotification(String title, String body, [String icon = '']) {}
   static void playRingtone() {}
   static void stopRingtone() {}
+  static void openUrl(String url) {}
+  static void trackUserPresence(String uid) {}
 }

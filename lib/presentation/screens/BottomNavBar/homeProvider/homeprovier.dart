@@ -119,7 +119,7 @@ class HomeProvider extends ChangeNotifier {
   }
 
   bool isShowDialog = false;
-  UserModel userlocalData = UserModel();
+  late UserModel userlocalData;
   late AnimationController controller;
   late Animation<Offset> animation;
 

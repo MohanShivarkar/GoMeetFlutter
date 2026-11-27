@@ -524,7 +524,7 @@ void _scrollToLastMessage() {
   }
 
 
-GetblockListApi? getblockListApi = GetblockListApi(blockByMe: [], blockByOther: []);
+late GetblockListApi getblockListApi;
 
 Future getblockklisttApi(context) async {
 
