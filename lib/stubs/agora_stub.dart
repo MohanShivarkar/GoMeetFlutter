@@ -55,6 +55,13 @@ class RtcEngine {
             UserOfflineReasonType.userOfflineQuit,
           );
         };
+
+        js.context['agoraWebBridge']['onErrorCallback'] = (dynamic code, dynamic message) {
+          _handler?.onError?.call(
+            ErrorCodeType.errFailed,
+            '${code ?? 'ERROR'}: ${message ?? 'Call error'}',
+          );
+        };
       }
     } catch (e) {
       debugPrint('[AgoraWeb] registerEventHandler error: $e');
@@ -100,11 +107,40 @@ class RtcEngine {
     }
   }
 
-  Future<void> release() async {}
+  Future<void> release() async {
+    _handler = null;
+    try {
+      if (js.context.hasProperty('agoraWebBridge')) {
+        js.context['agoraWebBridge']['onJoinSuccessCallback'] = null;
+        js.context['agoraWebBridge']['onUserJoinedCallback'] = null;
+        js.context['agoraWebBridge']['onUserOfflineCallback'] = null;
+        js.context['agoraWebBridge']['onErrorCallback'] = null;
+      }
+    } catch (_) {}
+  }
+
   Future<void> disableAudio() async {}
   Future<void> disableVideo() async {}
 
-  Future<void> muteAllRemoteAudioStreams(bool mute) async {}
+  Future<void> muteAllRemoteAudioStreams(bool mute) async {
+    try {
+      if (js.context.hasProperty('agoraWebBridge')) {
+        js.context['agoraWebBridge'].callMethod('muteAllRemoteAudio', [mute]);
+      }
+    } catch (e) {
+      debugPrint('[AgoraWeb] muteAllRemoteAudio error: $e');
+    }
+  }
+
+  Future<void> muteLocalVideoStream(bool mute) async {
+    try {
+      if (js.context.hasProperty('agoraWebBridge')) {
+        js.context['agoraWebBridge'].callMethod('muteLocalVideo', [mute]);
+      }
+    } catch (e) {
+      debugPrint('[AgoraWeb] muteLocalVideo error: $e');
+    }
+  }
 
   Future<void> switchCamera() async {
     try {
@@ -140,12 +176,18 @@ class RtcEngineEventHandler {
   final void Function(RtcConnection connection, int remoteUid, int elapsed)? onUserJoined;
   final void Function(RtcConnection connection, int remoteUid, UserOfflineReasonType reason)? onUserOffline;
   final void Function(RtcConnection connection, String token)? onTokenPrivilegeWillExpire;
+  final void Function(ErrorCodeType err, String msg)? onError;
   const RtcEngineEventHandler({
     this.onJoinChannelSuccess,
     this.onUserJoined,
     this.onUserOffline,
     this.onTokenPrivilegeWillExpire,
+    this.onError,
   });
+}
+
+enum ErrorCodeType {
+  errFailed,
 }
 
 class RtcConnection {

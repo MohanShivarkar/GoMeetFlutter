@@ -97,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
 
   bool ontapvarable = false;
+  bool _isProfileActionInProgress = false;
 
   List<String> _profileImages(Profilelist? profile) {
     return (profile?.profileImages ?? <String>[])
@@ -177,6 +178,88 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     Navigator.pushNamed(context, DetailScreen.detailScreenRoute);
   }
 
+  Future<void> _submitProfileAction(
+    HomeCompleteState state,
+    String action,
+  ) async {
+    if (_isProfileActionInProgress ||
+        state.homeData.profilelist == null ||
+        state.homeData.profilelist!.isEmpty) {
+      return;
+    }
+
+    final profiles = state.homeData.profilelist!;
+    if (homeProvider.currentIndex < 0 ||
+        homeProvider.currentIndex >= profiles.length) {
+      return;
+    }
+    final profile = profiles[homeProvider.currentIndex];
+    final uid = (homeProvider.uid ?? '').toString();
+    final profileId = profile.profileId ?? '';
+    if (uid.isEmpty || profileId.isEmpty || uid == profileId) {
+      Fluttertoast.showToast(msg: 'This profile is no longer available.');
+      return;
+    }
+
+    _isProfileActionInProgress = true;
+    try {
+      final result = await BlocProvider.of<HomePageCubit>(context, listen: false)
+          .profileLikeDislikeApi(
+        uid: uid,
+        proId: profileId,
+        action: action,
+        lat: homeProvider.lat,
+        long: homeProvider.long,
+      );
+      if (!mounted) {
+        return;
+      }
+      if (!result.success) {
+        Fluttertoast.showToast(
+          msg: result.message.isEmpty ? 'Unable to save your action.' : result.message,
+        );
+        return;
+      }
+
+      if (action == 'UNLIKE') {
+        await homeProvider.cancleButton(state, context);
+      } else {
+        await homeProvider.likeButton(state, context);
+      }
+
+      if (result.matchCreated && action == 'LIKE') {
+        final likeMatchProvider =
+            Provider.of<LikeMatchProvider>(context, listen: false);
+        likeMatchProvider.updateList([profile]);
+        likeMatchProvider.updateIsHome(false);
+      }
+
+      try {
+        await BlocProvider.of<HomePageCubit>(context, listen: false).getHomeData(
+          uid: uid,
+          lat: homeProvider.lat?.toString() ?? '',
+          long: homeProvider.long?.toString() ?? '',
+          context: context,
+        );
+      } catch (_) {
+        // The cubit emits an error state while a successful action stays saved.
+      }
+      if (!mounted) {
+        return;
+      }
+      homeProvider.currentIndex = 0;
+      setState(() {});
+
+      if (result.matchCreated && action == 'LIKE') {
+        await Navigator.pushNamed(context, LikeMatchScreen.likeMatchScreenRoute);
+      }
+    } catch (_) {
+      // The cubit emits an error state, which the screen presents with retry.
+    } finally {
+      _isProfileActionInProgress = false;
+    }
+  }
+
 
 
 
@@ -190,8 +273,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               child: BlocBuilder<HomePageCubit, HomePageStates>(
                 builder: (context, state) {
                   if (state is HomeCompleteState) {
-          if (state.homeData.profilelist!.isNotEmpty &&
-              homeProvider.currentIndex >= state.homeData.profilelist!.length) {
+          final profiles = state.homeData.profilelist ?? const <Profilelist>[];
+          if (profiles.isNotEmpty &&
+              homeProvider.currentIndex >= profiles.length) {
             homeProvider.currentIndex = 0;
           }
           final avatarUrl = _currentUserAvatarUrl();
@@ -224,7 +308,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                   shape: BoxShape.circle,
                                   image: DecorationImage(
                                       image: NetworkImage(avatarUrl),
-                                      fit: BoxFit.cover
+                                      fit: BoxFit.cover,
+                                      onError: (_, __) {},
                                   ),
                               ),
                             ) : Container(
@@ -310,12 +395,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
-        child: BlocConsumer<HomePageCubit, HomePageStates>(
+        child: BlocBuilder<HomePageCubit, HomePageStates>(
           builder: (context1, state) {
             if (state is HomeLoadingState) {
               return Center(child: CircularProgressIndicator(color: AppColors.appColor));
             } else if (state is HomeCompleteState) {
-              return state.homeData.profilelist!.isEmpty
+              return (state.homeData.profilelist ?? const <Profilelist>[]).isEmpty
                   ? Padding(
                 padding: const EdgeInsets.all(20.0),
                 child: Column(
@@ -377,6 +462,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                           ? DecorationImage(
                                               image: NetworkImage(nextPreviewImage),
                                               fit: BoxFit.cover,
+                                              onError: (_, __) {},
                                             )
                                           : null,
                                     ),
@@ -584,32 +670,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         },
                         child: SwipeDetector(
                           onSwipeLeft: (offset) {
-                            print("11111111111111111fhdhh111111111111");
-                            homeProvider.cancleButton(state,context);
-                            print("22222222222222dfhdfhdh222222222222222");
-                            BlocProvider.of<HomePageCubit>(context).profileLikeDislikeApi(uid: homeProvider.uid, proId: state.homeData.profilelist![homeProvider.currentIndex].profileId!, action: "UNLIKE", lat: homeProvider.lat, long: homeProvider.long).then((value) {
-                              BlocProvider.of<HomePageCubit>(context).getHomeData(uid: homeProvider.uid,
-                                  lat: homeProvider.lat.toString(),
-                                  long: homeProvider.long.toString(),
-                                  context: context).then((value) {
-                                  homeProvider.currentIndex = 0;
-                                  setState(() {});
-                               });
-                             },);
-                            print("33333333333333333333333333333");
+                            _submitProfileAction(state, 'UNLIKE');
                           },
                           onSwipeRight: (offset) {
-                            print("vjhsvjhvfjhvfjhvfjfvjhv");
-                            homeProvider.likeButton(state,context);
-                            BlocProvider.of<HomePageCubit>(context).profileLikeDislikeApi(uid: homeProvider.uid, proId: state.homeData.profilelist![homeProvider.currentIndex].profileId!, action: "LIKE", lat: homeProvider.lat, long: homeProvider.long).then((value) {
-                              BlocProvider.of<HomePageCubit>(context).getHomeData(uid: homeProvider.uid,
-                                  lat: homeProvider.lat.toString(),
-                                  long: homeProvider.long.toString(),
-                                  context: context).then((value) {
-                                homeProvider.currentIndex = 0;
-                                setState(() { });
-                              });
-                            },);
+                            _submitProfileAction(state, 'LIKE');
                           },
                           child: PageView.builder(
                             physics: const NeverScrollableScrollPhysics(),
@@ -716,6 +780,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                                 ? DecorationImage(
                                                                     image: NetworkImage(imageUrl),
                                                                     fit: BoxFit.cover,
+                                                                    onError: (_, __) {},
                                                                   )
                                                                 : null,
                                                           ),
@@ -966,37 +1031,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
                                         if (state.homeData.profilelist!.isNotEmpty){
                                           if (i == 0) {
-                                            print("11111111111111111fhdhh111111111111");
-                                            homeProvider.cancleButton(state,context);
-                                            print("22222222222222dfhdfhdh222222222222222");
-                                            BlocProvider.of<HomePageCubit>(context).profileLikeDislikeApi(uid: homeProvider.uid, proId: state.homeData.profilelist![homeProvider.currentIndex].profileId!, action: "UNLIKE", lat: homeProvider.lat, long: homeProvider.long).then((value) {
-                                              BlocProvider.of<HomePageCubit>(context).getHomeData(uid: homeProvider.uid,
-                                                  lat: homeProvider.lat.toString(),
-                                                  long: homeProvider.long.toString(),
-                                                  context: context).then((value) {
-                                                homeProvider.currentIndex = 0;
-                                                // notifyListeners();
-                                                setState(() {
-
-                                                });
-                                              });
-                                            },);
-                                            print("33333333333333333333333333333");
+                                            _submitProfileAction(state, 'UNLIKE');
                                           } else if (i == 1) {
-                                            print("vjhsvjhvfjhvfjhvfjfvjhv");
-                                            homeProvider.likeButton(state,context);
-                                            BlocProvider.of<HomePageCubit>(context).profileLikeDislikeApi(uid: homeProvider.uid, proId: state.homeData.profilelist![homeProvider.currentIndex].profileId!, action: "LIKE", lat: homeProvider.lat, long: homeProvider.long).then((value) {
-                                              BlocProvider.of<HomePageCubit>(context).getHomeData(uid: homeProvider.uid,
-                                                  lat: homeProvider.lat.toString(),
-                                                  long: homeProvider.long.toString(),
-                                                  context: context).then((value) {
-                                                homeProvider.currentIndex = 0;
-                                                // notifyListeners();
-                                                setState(() {
-
-                                                });
-                                              });
-                                            },);
+                                            _submitProfileAction(state, 'LIKE');
                                           }
                                         }
 
@@ -1287,25 +1324,32 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
                 ],
               );
+            } else if (state is HomeErrorState) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        state.error,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 12),
+                      MainButton(
+                        title: 'Retry',
+                        bgColor: AppColors.appColor,
+                        onTap: () => BlocProvider.of<HomePageCubit>(
+                          context,
+                          listen: false,
+                        ).initforHome(context),
+                      ),
+                    ],
+                  ),
+                ),
+              );
             } else {
               return const SizedBox();
-            }
-
-          },
-          listener: (context, state) {
-
-            if (state is HomeErrorState) {
-              Fluttertoast.showToast(msg: state.error);
-            }
-
-            if(state is HomeCompleteState) {
-              if(state.homeData.totalliked!.isNotEmpty) {
-                Provider.of<LikeMatchProvider>(context,listen: false).likeMatchData.addAll(state.homeData.totalliked!);
-                Provider.of<LikeMatchProvider>(context,listen: false).updateIsHome(true);
-                Navigator.pushNamed(context, LikeMatchScreen.likeMatchScreenRoute).then((value) {
-                  BlocProvider.of<HomePageCubit>(context).getHomeData(uid: homeProvider.uid, lat: homeProvider.lat.toString(), long: homeProvider.long.toString(),context: context);
-                });
-              }
             }
 
           },

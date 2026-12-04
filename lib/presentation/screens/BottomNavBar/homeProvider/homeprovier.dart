@@ -13,6 +13,7 @@ import 'package:dating/data/models/mapmodel.dart';
 import 'package:dating/data/models/usermodel.dart';
 import 'package:dating/presentation/screens/other/editProfile/editprofile_provider.dart';
 import 'package:dating/presentation/screens/splash_bording/onBordingProvider/onbording_provider.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -31,7 +32,6 @@ import '../../../../data/models/relationgoalmodel.dart';
 import '../../../../data/models/religionmodel.dart';
 import '../../../../language/localization/app_localization.dart';
 import '../../../../wallete_code/gift_list_api_model.dart';
-import '../../../firebase/chatting_provider.dart';
 import '../../../widgets/main_button.dart';
 import '../../../widgets/sizeboxx.dart';
 
@@ -111,6 +111,10 @@ class HomeProvider extends ChangeNotifier {
   var uid;
   var currency;
 
+  bool get hasLocation =>
+      double.tryParse(lat?.toString() ?? "") != null &&
+      double.tryParse(long?.toString() ?? "") != null;
+
   int selectPageIndex = 0;
 
   setSelectPage(int value) {
@@ -118,8 +122,25 @@ class HomeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Resets in-memory session state on logout or account deletion so a
+  /// subsequent login never inherits the previous user's ID or location.
+  void clearSession() {
+    uid = null;
+    lat = null;
+    long = null;
+    currency = null;
+    _userlocalData = null;
+    selectPageIndex = 0;
+    currentIndex = 0;
+    radius = 0;
+    notifyListeners();
+  }
+
   bool isShowDialog = false;
-  late UserModel userlocalData;
+  UserModel? _userlocalData;
+  UserModel? get userlocalDataOrNull => _userlocalData;
+  UserModel get userlocalData => _userlocalData ?? UserModel();
+  set userlocalData(UserModel value) => _userlocalData = value;
   late AnimationController controller;
   late Animation<Offset> animation;
 
@@ -133,18 +154,23 @@ class HomeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  localData(context) {
-    Preferences.fetchUserDetails().then((value) {
-      userlocalData = userModelFromJson(value);
-      lat = Provider
-          .of<OnBordingProvider>(context, listen: false)
-          .lat;
-      long = Provider
-          .of<OnBordingProvider>(context, listen: false)
-          .long;
-      uid = userlocalData.userLogin!.id;
-      notifyListeners();
-    });
+  Future<void> localData(context) async {
+    final value = await Preferences.fetchUserDetails();
+    if (value.isEmpty) return;
+    userlocalData = userModelFromJson(value);
+    if (context != null) {
+      final onboardingProvider =
+          Provider.of<OnBordingProvider>(context, listen: false);
+      lat = onboardingProvider.lat ??
+          double.tryParse(userlocalData.userLogin?.lats ?? "");
+      long = onboardingProvider.long ??
+          double.tryParse(userlocalData.userLogin?.longs ?? "");
+    } else {
+      lat = double.tryParse(userlocalData.userLogin?.lats ?? "");
+      long = double.tryParse(userlocalData.userLogin?.longs ?? "");
+    }
+    uid = userlocalData.userLogin?.id;
+    notifyListeners();
   }
 
   final Api _api = Api();
@@ -169,8 +195,19 @@ class HomeProvider extends ChangeNotifier {
 
   bool fire = false;
 
-  mapData({required String uid, required String lat, required String long, required String radius}) async {
-
+  Future<void> mapData({required String uid, required String lat, required String long, required String radius}) async {
+    if (double.tryParse(lat) == null || double.tryParse(long) == null) {
+      isLoading = false;
+      mapModelLoaded = false;
+      notifyListeners();
+      Fluttertoast.showToast(
+        msg: "Location is unavailable. Enable location to use map search.",
+      );
+      return;
+    }
+    isLoading = true;
+    mapModelLoaded = false;
+    notifyListeners();
     try {
       Map data = {
         "uid": uid,
@@ -184,6 +221,7 @@ class HomeProvider extends ChangeNotifier {
       if (response.statusCode == 200) {
         if (response.data["Result"] == "true") {
           mapModel = MapModel.fromJson(response.data);
+          mapModelLoaded = true;
 
           fire = true;
 
@@ -202,13 +240,19 @@ class HomeProvider extends ChangeNotifier {
         }
         else {
           mapModel = MapModel.fromJson(response.data);
+          mapModelLoaded = true;
+          isLoading = false;
           notifyListeners();
           Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
         }
       } else {
+        isLoading = false;
+        notifyListeners();
         Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
       }
     } catch (e) {
+      isLoading = false;
+      notifyListeners();
       Fluttertoast.showToast(msg: e.toString());
     }
   }
@@ -243,6 +287,7 @@ class HomeProvider extends ChangeNotifier {
   }
 
   bool isLoading = true;
+  bool mapModelLoaded = false;
   String location = "";
 
   late CameraPosition kGooglePlex;
@@ -264,11 +309,28 @@ class HomeProvider extends ChangeNotifier {
 
 
   Future loadDataFrorMap(context) async {
-    List<Placemark> placemarks = await placemarkFromCoordinates(lat!, long!);
-    location = "${placemarks[0].name!},${placemarks[0].locality}";
+    final mapLat = double.tryParse(lat?.toString() ?? "");
+    final mapLong = double.tryParse(long?.toString() ?? "");
+    if (mapLat == null || mapLong == null) {
+      isLoading = false;
+      mapModelLoaded = false;
+      notifyListeners();
+      return;
+    }
+
+    isLoading = true;
+    notifyListeners();
+    if (kIsWeb) {
+      location = "Current location";
+    } else {
+      final placemarks = await placemarkFromCoordinates(mapLat, mapLong);
+      location = placemarks.isEmpty
+          ? "Current location"
+          : "${placemarks[0].name ?? ""},${placemarks[0].locality ?? ""}";
+    }
 
     kGooglePlex = CameraPosition(
-      target: LatLng(lat, long),
+      target: LatLng(mapLat, mapLong),
       zoom: 14.4746,
     );
 
@@ -276,13 +338,9 @@ class HomeProvider extends ChangeNotifier {
 
     double? redises = prefs.getDouble("rediuse");
     print("******${redises}");
-    if (redises==0) {
-
-      radius = double.parse(userlocalData.userLogin!.radiusSearch.toString());
-
-    }else{
-      radius =redises!;
-    }
+    radius = redises ??
+        double.tryParse(userlocalData.userLogin?.radiusSearch ?? "") ??
+        10;
     print("++++++${radius}");
 
 
@@ -291,10 +349,10 @@ class HomeProvider extends ChangeNotifier {
     mapMarkers();
     notifyListeners();
 
-    mapData(
+    await mapData(
         uid: userlocalData.userLogin!.id.toString(),
-        lat: lat.toString(),
-        long: long.toString(),
+        lat: mapLat.toString(),
+        long: mapLong.toString(),
         radius: radius.toString()
     );
 
@@ -519,7 +577,15 @@ class HomeProvider extends ChangeNotifier {
                             bgColor: const Color(0xffF7ECFF),
                             titleColor: AppColors.appColor,
                             onTap: () {
-                              BlocProvider.of<HomePageCubit>(context).getHomeData(uid: uid, lat: lat.toString(), long: long.toString(), context: context).then((value) {
+                              final homeCubit =
+                                  BlocProvider.of<HomePageCubit>(context, listen: false);
+                              homeCubit.resetHomeFilters();
+                              homeCubit.getHomeData(
+                                uid: uid,
+                                lat: lat.toString(),
+                                long: long.toString(),
+                                context: context,
+                              ).then((value) {
                                 Navigator.pop(context);
                                 filterRadius = 0;
                                 ageRangeValues = const RangeValues(16, 40);

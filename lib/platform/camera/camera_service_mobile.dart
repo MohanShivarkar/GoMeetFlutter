@@ -7,13 +7,17 @@ import 'package:image_picker/image_picker.dart';
 import 'package:cross_file/cross_file.dart';
 
 class CameraServiceMobile {
-  final ImagePicker _picker = ImagePicker();
+  CameraServiceMobile({ImagePicker? picker}) : _picker = picker ?? ImagePicker();
+
+  final ImagePicker _picker;
 
   /// Opens the device photo gallery and returns the selected image.
   /// Returns null if the user cancels.
   Future<XFile?> pickImageFromGallery() async {
     return await _picker.pickImage(
       source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
       imageQuality: 85,
     );
   }
@@ -23,6 +27,8 @@ class CameraServiceMobile {
   Future<XFile?> capturePhoto() async {
     return await _picker.pickImage(
       source: ImageSource.camera,
+      maxWidth: 1600,
+      maxHeight: 1600,
       imageQuality: 85,
       preferredCameraDevice: CameraDevice.front,
     );

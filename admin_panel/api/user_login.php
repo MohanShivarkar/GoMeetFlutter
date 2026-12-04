@@ -1,39 +1,38 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-$data = json_decode(file_get_contents('php://input'), true);
-header('Content-type: text/json');
-if($data['mobile'] == ''  or $data['password'] == '' or $data['ccode'] == '')
-{
-    $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went Wrong!");
-}
-else
-{
-    $mobile = strip_tags(mysqli_real_escape_string($dating,$data['mobile']));
-    $password = strip_tags(mysqli_real_escape_string($dating,$data['password']));
-	$ccode = strip_tags(mysqli_real_escape_string($dating,$data['ccode']));
-    
-$chek = $dating->query("select * from tbl_user where (mobile='".$mobile."' or email='".$mobile."') and status = 1 and password='".$password."'");
-$status = $dating->query("select * from tbl_user where status = 1 and (mobile='".$mobile."' or email='".$mobile."')");
+<?php
+require dirname(__DIR__) . '/inc/Connection.php';
+require_once dirname(__DIR__) . '/inc/UserAuth.php';
 
-if($chek->num_rows != 0)
-{
-	if($status->num_rows !=0)
-{
-    $c = $dating->query("select * from tbl_user where (mobile='".$mobile."' or email='".$mobile."')  and status = 1 and password='".$password."'");
-    $c = $c->fetch_assoc();
-	
-    $returnArr = array("UserLogin"=>$c,"ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Login successfully!");
-	}
-else  
-{
-	 $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Your profile has been blocked by the administrator, preventing you from using our app as a regular user.");
-}
-}
-else
-{
-    $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Invalid Email/Mobile No or Password!!!");
-}
+header('Content-Type: application/json; charset=utf-8');
 
-}
+try {
+    $data = lc_request_json();
+    $identifier = isset($data['mobile']) ? trim((string)$data['mobile']) : '';
+    $password = isset($data['password']) ? (string)$data['password'] : '';
+    $ccode = isset($data['ccode']) ? trim((string)$data['ccode']) : '';
 
-echo json_encode($returnArr);
+    if ($identifier === '' || $password === '' || $ccode === '') {
+        lc_json_response(400, false, 'Please enter your email or mobile number and password.');
+    }
+
+    $user = lc_find_user_by_identifier($dating, $identifier, $ccode);
+    if (!$user || !lc_verify_user_password((string)$user['password'], $password)) {
+        lc_json_response(401, false, 'Invalid Email/Mobile No or Password!!!');
+    }
+
+    if ((int)$user['status'] !== 1) {
+        lc_json_response(
+            403,
+            false,
+            'Your profile has been blocked by the administrator, preventing you from using our app as a regular user.'
+        );
+    }
+
+    $session = lc_issue_session_token($dating, (int)$user['id']);
+    lc_json_response(200, true, 'Login successfully!', array(
+        'UserLogin' => lc_sanitize_user_for_client($user),
+        'auth_token' => $session['token'],
+        'token_expires_at' => $session['expires_at'],
+    ));
+} catch (Throwable $exception) {
+    lc_json_response(500, false, 'Unable to sign in right now. Please try again.');
+}

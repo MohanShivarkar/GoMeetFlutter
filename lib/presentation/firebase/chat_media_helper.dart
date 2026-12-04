@@ -1,0 +1,301 @@
+import 'dart:typed_data';
+
+/// Supported chat message content types.
+class ChatMessageType {
+  static const String text = 'text';
+  static const String image = 'image';
+  static const String audio = 'audio';
+  static const String file = 'file';
+
+  static String normalize(String? raw) {
+    final cleaned = (raw ?? '').trim().toLowerCase();
+    switch (cleaned) {
+      case image:
+      case audio:
+      case file:
+        return cleaned;
+      default:
+        return text;
+    }
+  }
+}
+
+/// Client-side validation & formatting helpers for chat media attachments.
+class ChatMediaHelper {
+  static const int maxImageBytes = 5 * 1024 * 1024; // 5 MB
+  static const int maxAudioBytes = 10 * 1024 * 1024; // 10 MB
+  static const int maxFileBytes = 10 * 1024 * 1024; // 10 MB
+
+  static const Set<String> blockedExtensions = {
+    'php',
+    'phtml',
+    'php3',
+    'php4',
+    'php5',
+    'phar',
+    'js',
+    'mjs',
+    'cjs',
+    'html',
+    'htm',
+    'xhtml',
+    'svg',
+    'exe',
+    'dll',
+    'bat',
+    'cmd',
+    'sh',
+    'bash',
+    'ps1',
+    'vbs',
+    'msi',
+    'com',
+  };
+
+  static const Set<String> allowedImageExtensions = {
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'gif',
+  };
+
+  static const Set<String> allowedAudioExtensions = {
+    'webm',
+    'ogg',
+    'mp3',
+    'wav',
+    'm4a',
+    'aac',
+  };
+
+  static const Set<String> allowedFileExtensions = {
+    'pdf',
+    'txt',
+    'csv',
+    'doc',
+    'docx',
+    'xls',
+    'xlsx',
+    'ppt',
+    'pptx',
+    'zip',
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'gif',
+    'mp3',
+    'wav',
+    'ogg',
+    'm4a',
+    'webm',
+  };
+
+  static String extensionOf(String fileName) {
+    final trimmed = fileName.trim();
+    final dot = trimmed.lastIndexOf('.');
+    if (dot < 0 || dot == trimmed.length - 1) return '';
+    return trimmed.substring(dot + 1).toLowerCase();
+  }
+
+  /// Validates media bytes and filename before uploading.
+  /// Returns `null` when valid, or a user-facing error message when invalid.
+  static String? validate({
+    required Uint8List bytes,
+    required String mediaType,
+    required String fileName,
+  }) {
+    if (bytes.isEmpty) {
+      return 'Selected attachment is empty.';
+    }
+    final type = ChatMessageType.normalize(mediaType);
+    final ext = extensionOf(fileName);
+    if (ext.isNotEmpty && blockedExtensions.contains(ext)) {
+      return 'This file type is not allowed for security reasons.';
+    }
+
+    if (type == ChatMessageType.image) {
+      if (bytes.length > maxImageBytes) {
+        return 'Images must be 5 MB or smaller.';
+      }
+      if (!_hasImageMagicBytes(bytes)) {
+        return 'Please choose a valid JPEG, PNG, WebP, or GIF image.';
+      }
+      return null;
+    }
+
+    if (type == ChatMessageType.audio) {
+      if (bytes.length > maxAudioBytes) {
+        return 'Voice messages must be 10 MB or smaller.';
+      }
+      if (ext.isNotEmpty && !allowedAudioExtensions.contains(ext)) {
+        return 'Unsupported audio format.';
+      }
+      return null;
+    }
+
+    if (type == ChatMessageType.file) {
+      if (bytes.length > maxFileBytes) {
+        return 'Files must be 10 MB or smaller.';
+      }
+      if (ext.isEmpty || !allowedFileExtensions.contains(ext)) {
+        return 'Unsupported file type. Allowed: PDF, TXT, CSV, Office docs, ZIP, images, or audio.';
+      }
+      if (ext == 'pdf' &&
+          (bytes.length < 5 ||
+              bytes[0] != 0x25 ||
+              bytes[1] != 0x50 ||
+              bytes[2] != 0x44 ||
+              bytes[3] != 0x46 ||
+              bytes[4] != 0x2D)) {
+        return 'Invalid PDF file.';
+      }
+      return null;
+    }
+
+    return 'Unsupported media type.';
+  }
+
+  static bool _hasImageMagicBytes(Uint8List bytes) {
+    if (bytes.length < 4) return false;
+    // JPEG: FF D8 FF
+    if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) return true;
+    // PNG: 89 50 4E 47
+    if (bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return true;
+    }
+    // GIF: GIF87a / GIF89a
+    if (bytes[0] == 0x47 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x38) {
+      return true;
+    }
+    // WebP: RIFF....WEBP
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Resolves a stored chat media URL (relative path or full HTTP URL) to a
+  /// CORS-safe endpoint URL on the configured API host.
+  static String resolveMediaUrl(
+    String? rawUrl,
+    String baseUrlApi, {
+    bool download = false,
+    String? fileName,
+  }) {
+    final cleaned = (rawUrl ?? '').trim();
+    if (cleaned.isEmpty) return '';
+    if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
+      return cleaned;
+    }
+    final normalizedApi = baseUrlApi.endsWith('/')
+        ? baseUrlApi.substring(0, baseUrlApi.length - 1)
+        : baseUrlApi;
+    final normalizedPath =
+        cleaned.startsWith('/') ? cleaned.substring(1) : cleaned;
+    final query = <String, String>{'path': normalizedPath};
+    if (download) {
+      query['download'] = '1';
+    }
+    if (fileName != null && fileName.trim().isNotEmpty) {
+      query['name'] = fileName.trim();
+    }
+    final uri = Uri.parse('$normalizedApi/chat_media_file.php')
+        .replace(queryParameters: query);
+    return uri.toString();
+  }
+
+  /// Generates a clean human-readable preview string for chat room `lastMessage`
+  /// and push notification bodies.
+  static String previewText({
+    required String messageType,
+    String? caption,
+    String? fileName,
+    int? durationMs,
+  }) {
+    final normalized = ChatMessageType.normalize(messageType);
+    final trimmedCaption = (caption ?? '').trim();
+    switch (normalized) {
+      case ChatMessageType.image:
+        return trimmedCaption.isNotEmpty ? '📷 $trimmedCaption' : '📷 Photo';
+      case ChatMessageType.audio:
+        if (durationMs != null && durationMs > 0) {
+          return '🎤 Voice message (${formatDuration(durationMs)})';
+        }
+        return '🎤 Voice message';
+      case ChatMessageType.file:
+        final label = (fileName ?? '').trim();
+        return label.isNotEmpty ? '📎 $label' : '📎 Attachment';
+      default:
+        return trimmedCaption;
+    }
+  }
+
+  static String formatFileSize(int? bytes) {
+    if (bytes == null || bytes <= 0) return '';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  static String formatDuration(int? durationMs) {
+    if (durationMs == null || durationMs <= 0) return '0:00';
+    final totalSeconds = (durationMs / 1000).round();
+    final minutes = totalSeconds ~/ 60;
+    final seconds = totalSeconds % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+}
+
+/// Represents a local in-flight or failed chat media upload shown optimistically
+/// in the conversation with upload progress and retry/cancel controls.
+class PendingChatMedia {
+  final String localId;
+  final String receiverId;
+  final String? receiverName;
+  final String? receiverPic;
+  final String mediaType;
+  final Uint8List bytes;
+  final String fileName;
+  final String mimeType;
+  final int? durationMs;
+  final String caption;
+  final DateTime createdAt;
+  double progress;
+  bool isFailed;
+  String? errorMessage;
+
+  PendingChatMedia({
+    required this.localId,
+    required this.receiverId,
+    this.receiverName,
+    this.receiverPic,
+    required this.mediaType,
+    required this.bytes,
+    required this.fileName,
+    required this.mimeType,
+    this.durationMs,
+    this.caption = '',
+    DateTime? createdAt,
+    this.progress = 0.0,
+    this.isFailed = false,
+    this.errorMessage,
+  }) : createdAt = createdAt ?? DateTime.now();
+}

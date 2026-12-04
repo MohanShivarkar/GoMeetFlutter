@@ -81,6 +81,10 @@ dependencies:
 #  crypto: ^3.0.1
   flutter_widget_from_html_core:
   camera: ^0.11.0+2
+  # camera_web 0.3.5+4 has invalid @JS annotations on extension-type
+  # constructors, a hard dart2js error on Dart 3.14. 0.3.5+5 only removes
+  # those two lines. Delete this pin when moving to a newer camera_web.
+  camera_web: 0.3.5+5
 #  webview_flutter: ^3.0.4
 #  webview_flutter: ^4.0.4
   webview_flutter: ^4.7.0

@@ -1,226 +1,43 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-header('Content-type: text/json');
+<?php
+require dirname(dirname(__FILE__)) . '/inc/Connection.php';
+require_once dirname(dirname(__FILE__)) . '/inc/DiscoveryMatch.php';
+require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
+header('Content-Type: application/json');
+
 $data = json_decode(file_get_contents('php://input'), true);
-$uid = $data['uid'];
-$lats = $data['lats'];
-$longs = $data['longs'];
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
+$uid = lc_require_authenticated_uid($dating, is_array($data) ? ($data['uid'] ?? null) : null);
 
-function calculateDistance($originLat, $originLng, $destLat, $destLng, $apiKey) {
-    $unit = "K";
-    $theta = (float)$originLng - (float)$destLng;
-    $dist = sin(deg2rad((float)$originLat)) * sin(deg2rad((float)$destLat)) + cos(deg2rad((float)$originLat)) * cos(deg2rad((float)$destLat)) * cos(deg2rad((float)$theta));
-    $dist = acos($dist);
-    $dist = rad2deg($dist);
-    $miles = $dist * 60 * 1.1515;
-    $unit = strtoupper($unit);
-
-    if ($unit == "K") {
-        $distanceInKilometers = $miles * 1.609344;
-        return round($distanceInKilometers, 2); // Rounded to 2 decimal places
-    } else if ($unit == "N") {
-        $distanceInNauticalMiles = $miles * 0.8684;
-        return round($distanceInNauticalMiles, 2); // Rounded to 2 decimal places
-    } else {
-        return round($miles, 2); // Rounded to 2 decimal places
-    }
-}
-
-
-function calculateMatchRatio($userProfile, $otherProfile) {
-    $userAttributes = array(
-        'relation_goal' => [$userProfile['relation_goal']],
-        'interest' => explode(',', $userProfile['interest']),
-        'language' => explode(',', $userProfile['language']),
-        'religion' => [$userProfile['religion']]
-    );
-
-    $otherAttributes = array(
-        'relation_goal' => [$otherProfile['relation_goal']],
-        'interest' => explode(',', $otherProfile['interest']),
-        'language' => explode(',', $otherProfile['language']),
-        'religion' => [$otherProfile['religion']]
-    );
-
-    $totalAttributes = 0;
-    $matchingAttributes = 0;
-
-    foreach ($userAttributes as $key => $value) {
-        $totalAttributes += count(array_unique(array_merge($value, $otherAttributes[$key])));
-        $matchingAttributes += count(array_intersect($value, $otherAttributes[$key]));
+try {
+    $viewer = lc_user($dating, $uid);
+    if (!$viewer || (int)$viewer['status'] !== 1) {
+        http_response_code(404);
+        echo json_encode(array(
+            'ResponseCode' => '404',
+            'Result' => 'false',
+            'ResponseMsg' => 'User is unavailable.',
+        ));
+        exit();
     }
 
-    if ($totalAttributes == 0) {
-        return 0;  // Prevent division by zero
-    }
+    $lat = is_array($data) ? ($data['lats'] ?? null) : null;
+    $long = is_array($data) ? ($data['longs'] ?? null) : null;
+    $profiles = lc_discovery_profiles($dating, $uid, $lat, $long, is_array($data) ? $data : array());
+    $matches = lc_relationship_profiles($dating, $uid, $lat, $long, 'mutual');
+    $metadata = lc_home_metadata($dating, $viewer, is_array($set) ? $set : array());
 
-    $matchRatio = ($matchingAttributes / $totalAttributes) * 100;
-	$matchRatio = min($matchRatio, 100);
-    return round($matchRatio, 2);
+    echo json_encode(array_merge(array(
+        'ResponseCode' => '200',
+        'Result' => 'true',
+        'ResponseMsg' => 'Home data loaded.',
+        'profilelist' => $profiles,
+        'totalliked' => $matches,
+    ), $metadata));
+} catch (Throwable $exception) {
+    error_log('Home discovery failed: ' . $exception->getMessage());
+    http_response_code(500);
+    echo json_encode(array(
+        'ResponseCode' => '500',
+        'Result' => 'false',
+        'ResponseMsg' => 'Unable to load profiles. Please try again.',
+    ));
 }
-
-
-if ($uid =='' or $lats =='' or $longs =='')
-{	
-$returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went wrong  try again !");
-}
-else 
-{
-$getdata = $dating->query("SELECT * FROM tbl_user WHERE id = ".$uid."")->fetch_assoc();
-$getprofileid = $dating->query("SELECT GROUP_CONCAT(DISTINCT profile_id) AS pro_id 
-FROM tbl_action 
-WHERE uid = $uid")->fetch_assoc();
-if(empty($getprofileid['pro_id']))
-{
-$id = $uid;	
-}
-else 
-{
-   
-	$id = $uid.','.$getprofileid['pro_id'];
-    
-}
-if ($getdata['search_preference'] == 'MALE') {
-	
-    $query = "SELECT tbl_user.*
-FROM tbl_user
-WHERE tbl_user.id NOT IN(".$id.")
-AND tbl_user.gender = 'MALE'";
-
-    // Use the $query variable in your database query execution.
-    $otherprofile = $dating->query($query);
-    // Fetch data from $result as needed.
-}
-else if($getdata['search_preference'] == 'FEMALE')
-{
-$query = "SELECT tbl_user.*
-              FROM tbl_user
-              WHERE tbl_user.id NOT IN(".$id.")
-              AND tbl_user.gender = 'FEMALE'";
-
-    // Use the $query variable in your database query execution.
-    $otherprofile = $dating->query($query);
-    // Fetch data from $result as needed.	
-}
-else 
-{
-	$query = "SELECT tbl_user.*
-              FROM tbl_user
-              WHERE tbl_user.id NOT IN(".$id.")";
-
-    // Use the $query variable in your database query execution.
-    $otherprofile = $dating->query($query);
-    // Fetch data from $result as needed.
-}
-$user = array();
-$n = array();
-while ($row = $otherprofile->fetch_assoc()) {
-	$birthdateObj = new DateTime($row['birth_date']);
-$currentDateObj = new DateTime();
-
-// Calculate the difference between the two dates
-$ageInterval = $birthdateObj->diff($currentDateObj);
-
-    $matchRatio = calculateMatchRatio($getdata, $row);
-	$n['profile_id'] = $row['id'];
-	$n['profile_name'] = $row['name'];
-	$n['is_subscribe'] = $row['is_subscribe'];
-	$n['profile_bio'] = $row['profile_bio'];
-	$n['is_verify'] = $row['is_verify'];
-	$n['profile_age'] = $ageInterval->y;
-	$distance = calculateDistance($lats, $longs,$row['lats'], $row['longs'], $apiKey);
-	$n['profile_distance'] = $distance.' KM';
-	$n['profile_images'] = explode('$;',$row['other_pic']);
-	$n['match_ratio'] = $matchRatio;
-    $user[] =  $n;
-}
-
-$getlike = $dating->query("SELECT * FROM `tbl_action` where uid=".$uid." and action='LIKE'");
-$kl = array();
-$likes = array();
-while($rp = $getlike->fetch_assoc())
-{
-	$checklike = $dating->query("SELECT * FROM `tbl_action` where uid=".$rp['profile_id']." and profile_id=".$uid." and action='LIKE'")->num_rows;
-	if($checklike != 0)
-	{
-	$checkview = $dating->query("SELECT * FROM `tbl_action` where uid=".$uid." and profile_id=".$rp['profile_id']." and action='VIEW'")->num_rows;
-   if($checkview != 0)
-   {
-   }
-else 
-{	
-	$userdata = $dating->query("select * from tbl_user where id=".$rp['profile_id']."")->fetch_assoc();	
-		
-	$birthdateObj = new DateTime($userdata['birth_date']);
-$currentDateObj = new DateTime();
-
-// Calculate the difference between the two dates
-$ageInterval = $birthdateObj->diff($currentDateObj);
-	$matchRatio = calculateMatchRatio($getdata, $userdata);
-	$kl['profile_id'] = $userdata['id'];
-	$kl['profile_name'] = $userdata['name'];
-	$kl['is_subscribe'] = $userdata['is_subscribe'];
-	$kl['profile_bio'] = $userdata['profile_bio'];
-	$kl['is_verify'] = $userdata['is_verify'];
-	$kl['profile_age'] = $ageInterval->y;
-	$distance = calculateDistance($lats, $longs,$userdata['lats'], $userdata['longs'], $apiKey);
-	$kl['profile_distance'] = $distance.' KM';
-	$kl['profile_images'] = explode('$;',$userdata['other_pic']);
-	$kl['match_ratio'] = $matchRatio;
-    $likes[] =  $kl;
-}	
-	}
-}
-
-
-$getplan = $dating->query("SELECT * from tbl_user where id=".$uid."")->fetch_assoc();
-$plan_id = $getplan['plan_id'];
-$is_subscribe = $getplan['is_subscribe'];
-$planinfo = $dating->query("SELECT * from tbl_plan where id=".$plan_id."")->fetch_assoc();
-if($set['fmode'] == 'Yes')
-{
-$direct_chat = "1";
-$Like_menu = "1";
-$chat = "1";
-$audio_video = "1";
-$filter_include = "1";
-}
-else 
-{
-$direct_chat = empty($planinfo['direct_chat']) ? "0" : $planinfo['direct_chat'];
-$Like_menu = empty($planinfo['Like_menu']) ? "0" : $planinfo['Like_menu'];
-$chat = empty($planinfo['chat']) ? "0" : $planinfo['chat'];
-$audio_video = empty($planinfo['audio_video']) ? "0" : $planinfo['audio_video'];
-$filter_include = empty($planinfo['filter_include']) ? "0" : $planinfo['filter_include'];
-}
-$plan_name = empty($planinfo['title'])	? "FREE" : $planinfo['title'];
-$plan_description = empty($planinfo['description'])	? "" : $planinfo['description'];
-$history = $dating->query("select * from plan_purchase_history where id=".$getplan['history_id']."")->fetch_assoc();
-$plan = array();
-if ($plan_id == 0 || empty($history['plan_title'])) {
-    $plan = [
-        'plan_title' => "",
-        'plan_start_date' => "",
-        'plan_end_date' => "",
-        'trans_id' => "",
-        'p_name' => "",
-        'amount' => "",
-        'plan_description' => ""
-    ];
-} else {
-    $plan = [
-        'plan_title' => $history['plan_title'],
-        'plan_start_date' => $history['start_date'],
-        'plan_end_date' => $history['expire_date'],
-        'trans_id' => $history['trans_id'],
-        'p_name' => $history['p_name'],
-        'amount' => $history['amount'],
-        'plan_description' => $history['plan_description']
-    ];
-}
-$returnArr = array("ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Home Data Get Successfully!!!","profilelist"=>$user,"currency"=>$set['currency'],"totalliked"=>$likes,"direct_chat"=>$direct_chat,"Like_menu"=>$Like_menu,"audio_video"=>$audio_video,"filter_include"=>$filter_include,"plan_name"=>$plan_name,"plan_id"=>$plan_id,"plan_description"=>$plan_description,'is_subscribe'=>$is_subscribe,'plandata'=>$plan,'chat'=>$chat,'is_verify'=>$getplan['is_verify'],"coin"=>$getdata["coin"]);	
-}
-echo json_encode($returnArr);

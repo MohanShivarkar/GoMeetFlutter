@@ -1,6 +1,7 @@
 // ignore_for_file: avoid_print
 
 import 'package:dating/core/api.dart';
+import 'package:dating/core/api_result.dart';
 import 'package:dating/data/models/detailsmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -64,74 +65,92 @@ class DetailProvider extends ChangeNotifier {
   // ProfileBlock api
 
 
-  late Profileblockuser profileblockuser;
+  Profileblockuser? profileblockuser;
 
-  Future profileblockApi({required context,required String profileblock}) async {
+  /// True while a block/report request is in flight (prevents double submit).
+  bool isSafetyActionRunning = false;
 
-    Map data = {
-      "uid" : Provider.of<HomeProvider>(context,listen: false).uid,
-      "profile_id": profileblock
-    };
-
+  /// Blocks [profileblock]. Returns true only when the server confirmed the
+  /// block (or it already existed); failures are surfaced to the user.
+  /// Callers navigate back to the home shell on success, which re-creates the
+  /// discovery screen and reloads it without the blocked profile.
+  Future<bool> profileblockApi({required BuildContext context,required String profileblock}) async {
+    if (isSafetyActionRunning) return false;
+    final uid = (Provider.of<HomeProvider>(context,listen: false).uid ?? '').toString();
+    if (uid.isEmpty || profileblock.trim().isEmpty) {
+      Fluttertoast.showToast(msg: 'Please sign in again and retry.');
+      return false;
+    }
+    isSafetyActionRunning = true;
+    notifyListeners();
+    ApiActionResult result;
     try{
-      print("try condition");
-      var response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.profileblock}",data: data);
-      print(" + + + + + + + + : ---------  ${response.data}");
-      if(response.statusCode == 200){
-        Profileblockuser.fromJson(response.data);
-        if(response.data["Result"] == "true"){
-          Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
-          // Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (context) => const BottomBar()), (route) => false);
-          notifyListeners();
-        }else{
-          Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
-        }
-      }else{
-        Fluttertoast.showToast(msg: AppLocalizations.of(context)?.translate("Something went Wrong....!!!") ?? "Something went Wrong....!!!");
+      final response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.profileblock}",
+          data: {"uid": uid, "profile_id": profileblock});
+      result = ApiActionResult.fromResponseData(response.data);
+      if (result.success) {
+        profileblockuser = Profileblockuser.fromJson(result.data);
+      } else if (result.message.toLowerCase().contains('already')) {
+        // Already blocked is the state the user asked for.
+        result = ApiActionResult(success: true, message: result.message, data: result.data);
       }
     }catch(e){
-      print("catch condition");
-      print("/////:-- ${e}");
-      // Fluttertoast.showToast(msg: "e.toString()");
+      result = ApiActionResult.fromError(e, fallback: 'Unable to block this profile. Please try again.');
+    } finally {
+      isSafetyActionRunning = false;
+      notifyListeners();
     }
-
+    Fluttertoast.showToast(msg: result.message);
+    return result.success;
   }
 
 
 
   // ProfileReport api
 
-  late Reportapi reportapi;
+  Reportapi? reportapi;
 
-  Future profilereportApi({required context,required String reportid,required String comment}) async {
-
-    Map data = {
-      "uid" : Provider.of<HomeProvider>(context,listen: false).uid,
-      "reporter_id": reportid,
-      "comment": comment,
-    };
-
-      var response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.reportapi}",data: data);
-      print(" + + + + + + + + : ---------  ${response.data}");
-      if(response.statusCode == 200){
-        Reportapi.fromJson(response.data);
-        if(response.data["Result"] == "true"){
-          if (Navigator.of(context).mounted) {
-            Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(builder: (context) => const BottomBar()),
-                  (route) => false,
-            );
-          }
-          Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
-          notifyListeners();
-        }else{
-          Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
-        }
-      }else{
-        Fluttertoast.showToast(msg: AppLocalizations.of(context)?.translate("Something went Wrong....!!!") ?? "Something went Wrong....!!!");
-      }
-
-
+  /// Reports [reportid] for [comment]. When [alsoBlock] is true the server
+  /// blocks the profile in the same request. Returns true on success.
+  Future<bool> profilereportApi({required BuildContext context,required String reportid,required String comment, bool alsoBlock = false, bool navigateHome = true}) async {
+    if (isSafetyActionRunning) return false;
+    final uid = (Provider.of<HomeProvider>(context,listen: false).uid ?? '').toString();
+    if (comment.trim().isEmpty) {
+      Fluttertoast.showToast(msg: 'Please choose a reason for the report.');
+      return false;
+    }
+    if (uid.isEmpty || reportid.trim().isEmpty) {
+      Fluttertoast.showToast(msg: 'Please sign in again and retry.');
+      return false;
+    }
+    isSafetyActionRunning = true;
+    notifyListeners();
+    ApiActionResult result;
+    try {
+      final response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.reportapi}", data: {
+        "uid": uid,
+        "reporter_id": reportid,
+        "comment": comment.trim(),
+        if (alsoBlock) "block": "true",
+      });
+      result = ApiActionResult.fromResponseData(response.data);
+      if (result.success) reportapi = Reportapi.fromJson(result.data);
+    } catch (e) {
+      result = ApiActionResult.fromError(e, fallback: 'Unable to submit the report. Please try again.');
+    } finally {
+      isSafetyActionRunning = false;
+      notifyListeners();
+    }
+    Fluttertoast.showToast(msg: result.success
+        ? (AppLocalizations.of(context)?.translate("Thanks for your report. Our team will review it.") ?? "Thanks for your report. Our team will review it.")
+        : result.message);
+    if (result.success && context.mounted && navigateHome) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (context) => const BottomBar()),
+            (route) => false,
+      );
+    }
+    return result.success;
   }
 
 

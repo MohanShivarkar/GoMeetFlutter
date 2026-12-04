@@ -4,8 +4,8 @@ import 'package:dating/language/localization/app_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-class AppLocalizationSetup{
-  static const Iterable<Locale> supportedLanguage =[
+class AppLocalizationSetup {
+  static const Iterable<Locale> supportedLanguage = [
     Locale('en'),
     Locale('ar'),
     Locale('af'),
@@ -16,15 +16,22 @@ class AppLocalizationSetup{
     Locale('es'),
   ];
 
-  static  Iterable<LocalizationsDelegate<dynamic>> localizationsDelegates = [
+  static Iterable<LocalizationsDelegate<dynamic>> localizationsDelegates = [
     AppLocalizations.delegate,
     GlobalMaterialLocalizations.delegate,
     GlobalWidgetsLocalizations.delegate,
     GlobalCupertinoLocalizations.delegate,
   ];
-  static Locale localeResolutionCallback(Locale? locale,Iterable<Locale> supportedLocales ){
-    for(Locale supportedLocal in supportedLanguage){
-      if(supportedLocal.languageCode == locale!.languageCode && supportedLocal.countryCode == locale.countryCode){
+
+  static Locale localeResolutionCallback(
+    Locale? locale,
+    Iterable<Locale> supportedLocales,
+  ) {
+    if (locale == null) {
+      return supportedLanguage.first;
+    }
+    for (final supportedLocal in supportedLanguage) {
+      if (supportedLocal.languageCode == locale.languageCode) {
         return supportedLocal;
       }
     }

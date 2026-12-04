@@ -12,6 +12,12 @@
 .swiftpm/
 migrate_working_dir/
 
+#Production downloads and local backups
+/production-copy/
+
+# Local environment credentials (never commit)
+LOCAL_CREDENTIALS.md
+
 # IntelliJ related
 *.iml
 *.ipr
@@ -61,3 +67,5 @@ git_user_name.log
 git_user_email.log
 gh_version.log
 gh_auth_status.log
+
+admin_panel/inc/firebase_service_account.json

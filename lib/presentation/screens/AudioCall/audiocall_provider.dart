@@ -2,110 +2,183 @@ import 'dart:async';
 
 import 'package:agora_rtc_engine/agora_rtc_engine.dart'
     if (dart.library.html) 'package:dating/stubs/agora_stub.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:dating/presentation/firebase/call_signal_helper.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart'
     if (dart.library.html) 'package:dating/stubs/permission_stub.dart';
 
 class AudioCallProvider extends ChangeNotifier {
-  int uid = 0; // uid of the local user
-
-  int? _remoteUid; // uid of the remote user
-  bool isJoined = false; // Indicates if the local user has joined the channel
-  late RtcEngine agoraEngine; //
+  int uid = 0;
+  int? _remoteUid;
+  bool isJoined = false;
+  RtcEngine? _agoraEngine;
   bool muteUnmute = false;
+  bool isLoading = false;
+  String? callError;
+  bool _disposedCall = false;
 
-bool isLoading = false;
-updateIsLoading(bool value){
-  isLoading = value;
-  notifyListeners();
-}
+  Stopwatch stopwatch = Stopwatch();
+  Timer? _timer;
 
-  updateMuteUnmute(){
-    muteUnmute =! muteUnmute;
+  int? get remoteUid => _remoteUid;
+
+  RtcEngine get agoraEngine {
+    _agoraEngine ??= createAgoraRtcEngine();
+    return _agoraEngine!;
+  }
+
+  void updateIsLoading(bool value) {
+    isLoading = value;
     notifyListeners();
   }
 
+  void updateMuteUnmute() {
+    muteUnmute = !muteUnmute;
+    notifyListeners();
+  }
+
+  Future<void> toggleMute() async {
+    muteUnmute = !muteUnmute;
+    notifyListeners();
+    try {
+      await _agoraEngine?.muteLocalAudioStream(muteUnmute);
+    } catch (e) {
+      debugPrint('[AgoraAudio] toggleMute error: $e');
+    }
+  }
+
   Future<void> setupVoiceSDKEngine(appId) async {
-    await [Permission.microphone].request();
+    _disposedCall = false;
+    callError = null;
+    isJoined = false;
+    _remoteUid = null;
+    muteUnmute = false;
 
-    agoraEngine = createAgoraRtcEngine();
-    await agoraEngine.initialize( RtcEngineContext(
-        appId: appId
-    ));
+    try {
+      if (!kIsWeb) {
+        final statuses = await [Permission.microphone].request();
+        final micDenied = statuses[Permission.microphone]?.isDenied == true ||
+            statuses[Permission.microphone]?.isPermanentlyDenied == true;
+        if (micDenied) {
+          callError = 'Microphone permission is required for audio calls.';
+          notifyListeners();
+          return;
+        }
+      }
 
-  agoraEngine.registerEventHandler(
-      RtcEngineEventHandler(
-        onJoinChannelSuccess: (RtcConnection connection, int elapsed) {
-          print("!!!!!!1111111111");
+      final rtc = createAgoraRtcEngine();
+      _agoraEngine = rtc;
+      await rtc.initialize(RtcEngineContext(appId: appId));
+      if (_disposedCall) return;
+
+      rtc.registerEventHandler(
+        RtcEngineEventHandler(
+          onJoinChannelSuccess: (RtcConnection connection, int elapsed) {
+            if (_disposedCall) return;
             isJoined = true;
             notifyListeners();
-        },
-        onUserJoined: (RtcConnection connection, int remoteUid, int elapsed) {
-          print("!!!!!!2222222222");
-            stopwatch.start();
+          },
+          onUserJoined: (RtcConnection connection, int remoteUid, int elapsed) {
+            if (_disposedCall) return;
+            if (!stopwatch.isRunning) {
+              stopwatch.start();
+            }
             _remoteUid = remoteUid;
             notifyListeners();
-        },
-        onUserOffline: (RtcConnection connection, int remoteUid, UserOfflineReasonType reason) {
-          print("!!!!!!3333333333");
-            _remoteUid = null;
+          },
+          onUserOffline: (RtcConnection connection, int remoteUid, UserOfflineReasonType reason) {
+            if (_disposedCall) return;
+            if (_remoteUid == remoteUid) {
+              _remoteUid = null;
+            }
             notifyListeners();
-        },
-      ),
-);
-
-}
-
-  void  join(channel,token) async {
-    ChannelMediaOptions options = const ChannelMediaOptions(
-      clientRoleType: ClientRoleType.clientRoleBroadcaster,
-      channelProfile: ChannelProfileType.channelProfileCommunication,
-    );
-
-    await agoraEngine.joinChannel(
-      token: token,
-      channelId: channel,
-      options: options,
-      uid: uid,
-    );
+          },
+          onError: (ErrorCodeType err, String msg) {
+            if (_disposedCall) return;
+            callError = msg.isNotEmpty ? msg : 'Audio call connection error.';
+            notifyListeners();
+          },
+        ),
+      );
+    } catch (e) {
+      if (!_disposedCall) {
+        callError = 'Unable to initialize audio call. Please check microphone permissions.';
+        notifyListeners();
+      }
+    }
   }
 
-  void leave() {
-        isJoined = false;
-       _remoteUid = null;
-      notifyListeners();
-    agoraEngine.leaveChannel();
+  Future<void> join(channel, token) async {
+    if (_disposedCall || _agoraEngine == null) return;
+    try {
+      const options = ChannelMediaOptions(
+        clientRoleType: ClientRoleType.clientRoleBroadcaster,
+        channelProfile: ChannelProfileType.channelProfileCommunication,
+      );
+      await _agoraEngine!.joinChannel(
+        token: token,
+        channelId: channel,
+        options: options,
+        uid: uid,
+      );
+    } catch (e) {
+      if (!_disposedCall) {
+        callError = 'Unable to join audio call.';
+        notifyListeners();
+      }
+    }
   }
 
-  late Stopwatch stopwatch;
-  late Timer t;
+  Future<void> leave() async {
+    _disposedCall = true;
+    _timer?.cancel();
+    _timer = null;
+    stopwatch
+      ..stop()
+      ..reset();
+    isJoined = false;
+    _remoteUid = null;
+    muteUnmute = false;
+    isLoading = false;
+    callError = null;
+    final rtc = _agoraEngine;
+    _agoraEngine = null;
+    if (rtc != null) {
+      try { await rtc.leaveChannel(); } catch (_) {}
+      try { await rtc.release(); } catch (_) {}
+    }
+    notifyListeners();
+  }
 
   void handleStartStop() {
-
-    if(stopwatch.isRunning) {
+    if (stopwatch.isRunning) {
       stopwatch.stop();
-    }
-
-    else {
+    } else {
       stopwatch.start();
     }
-
   }
 
-  managetimer(){
-    t = Timer.periodic(const Duration(milliseconds: 30), (timer) {
-      notifyListeners();
+  void managetimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!_disposedCall && stopwatch.isRunning) {
+        notifyListeners();
+      }
     });
   }
 
   String returnFormattedText() {
-
-    var milli = stopwatch.elapsed.inMilliseconds;
-
-    String seconds = ((milli ~/ 1000)  % 60).toString().padLeft(2, "0");   // this is for the second
-    String minutes = ((milli ~/ 1000) ~/ 60).toString().padLeft(2, "0");  // this is for the minute
-
-    return "$minutes:$seconds";
+    if (_remoteUid == null && !stopwatch.isRunning) {
+      return isJoined ? 'Connected — Waiting for peer...' : 'Connecting...';
+    }
+    return CallSignalHelper.formatDuration(stopwatch.elapsed);
   }
 
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    super.dispose();
+  }
 }

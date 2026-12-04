@@ -40,3 +40,12 @@ extension PermissionListExtension on List<_Permission> {
   Future<Map<_Permission, PermissionStatus>> request() async =>
       {for (final p in this) p: PermissionStatus.granted};
 }
+
+extension PermissionStatusGetters on PermissionStatus {
+  bool get isGranted => this == PermissionStatus.granted;
+  bool get isDenied => this == PermissionStatus.denied;
+  bool get isRestricted => this == PermissionStatus.restricted;
+  bool get isLimited => this == PermissionStatus.limited;
+  bool get isPermanentlyDenied => this == PermissionStatus.permanentlyDenied;
+  bool get isProvisional => this == PermissionStatus.provisional;
+}

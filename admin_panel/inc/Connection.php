@@ -16,7 +16,7 @@ if(isset($_SESSION["sel_lan"]))
 }
 header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
+header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Auth-Token, X-Requested-With");
 if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit();
@@ -26,10 +26,12 @@ header("X-Frame-Options: SAMEORIGIN");
 header("Referrer-Policy: strict-origin-when-cross-origin");
 try {
   $dbHost = getenv('DB_HOST') ?: '127.0.0.1';
-  $dbUser = getenv('DB_USER') ?: 'lovecloud_user';
-  $dbPass = getenv('DB_PASS') ?: 'CHANGE_ME_IN_PRODUCTION';
-  $dbName = getenv('DB_NAME') ?: 'gomeet';
-  $dating = new mysqli($dbHost, $dbUser, $dbPass, $dbName);
+//   $dbUser = getenv('DB_USER') ?: 'lovecloud_user';
+  $dbUser = getenv('DB_USER') ?: 'root';
+  $dbPass = getenv('DB_PASS') ?: 'Sabc@123';
+  $dbName = getenv('DB_NAME') ?: 'gomeet_dev';
+  $dbPort = (int)(getenv('DB_PORT') ?: 3308);
+  $dating = new mysqli($dbHost, $dbUser, $dbPass, $dbName, $dbPort);
   $dating->set_charset("utf8mb4"); 
 } catch(Exception $e) {
   error_log($e->getMessage());

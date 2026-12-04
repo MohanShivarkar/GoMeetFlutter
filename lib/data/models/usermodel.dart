@@ -52,6 +52,7 @@ class UserLogin {
   String? name;
   String? mobile;
   String? password;
+  bool? hasPassword;
   DateTime? rdate;
   String? status;
   String? ccode;
@@ -86,6 +87,7 @@ class UserLogin {
     this.name,
     this.mobile,
     this.password,
+    this.hasPassword,
     this.rdate,
     this.status,
     this.ccode,
@@ -121,6 +123,11 @@ class UserLogin {
     name: json["name"]?.toString(),
     mobile: json["mobile"]?.toString(),
     password: json["password"]?.toString(),
+    hasPassword: json["has_password"] is bool
+        ? json["has_password"] as bool
+        : (json["has_password"]?.toString().toLowerCase() == 'true'
+            ? true
+            : (json["has_password"]?.toString().toLowerCase() == 'false' ? false : null)),
     rdate: json["rdate"] == null ? null : DateTime.tryParse(json["rdate"].toString()),
     status: json["status"]?.toString(),
     ccode: json["ccode"]?.toString(),
@@ -156,6 +163,7 @@ class UserLogin {
     "name": name,
     "mobile": mobile,
     "password": password,
+    if (hasPassword != null) "has_password": hasPassword,
     "rdate": rdate?.toIso8601String(),
     "status": status,
     "ccode": ccode,
@@ -168,7 +176,9 @@ class UserLogin {
     "longs": longs,
     "profile_bio": profileBio,
     "profile_pic": profilePic,
-    "birth_date": "${birthDate!.year.toString().padLeft(4, '0')}-${birthDate!.month.toString().padLeft(2, '0')}-${birthDate!.day.toString().padLeft(2, '0')}",
+    "birth_date": birthDate == null
+        ? null
+        : "${birthDate!.year.toString().padLeft(4, '0')}-${birthDate!.month.toString().padLeft(2, '0')}-${birthDate!.day.toString().padLeft(2, '0')}",
     "search_preference": searchPreference,
     "radius_search": radiusSearch,
     "relation_goal": relationGoal,

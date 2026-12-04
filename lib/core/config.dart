@@ -38,6 +38,16 @@ class Config {
   static const String homeData = "/home_data.php";
   static const String profileInfo = "/profile_info.php";
   static const String userLogin = "/user_login.php";
+  static const String logoutApi = "/logout.php";
+  static const String sessionCheckApi = "/session_check.php";
+  static const String chatMediaUpload = "/chat_media_upload.php";
+  static const String chatMediaFile = "/chat_media_file.php";
+  static const String fcmTokenApi = "/fcm_token.php";
+  static const String sendPushApi = "/send_push.php";
+  static const String webVapidKey = String.fromEnvironment(
+    'FIREBASE_VAPID_KEY',
+    defaultValue: '',
+  );
   static const String mapInfo = "/map_info.php";
   static const String likeDislike = "/like_dislike.php";
   static const String editProfile = "/edit_profile.php";

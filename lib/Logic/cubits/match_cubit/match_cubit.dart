@@ -1,9 +1,9 @@
 import 'package:dating/Logic/cubits/match_cubit/match_states.dart';
 import 'package:dating/core/config.dart';
+import 'package:dating/data/models/like_action_result.dart';
 import 'package:dating/presentation/screens/BottomNavBar/homeProvider/homeprovier.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 import 'package:provider/provider.dart';
 import '../../../core/api.dart';
 import '../../../data/models/favoritelistmodel.dart';
@@ -128,31 +128,38 @@ class MatchCubit extends Cubit<MatchStates> {
     }
   }
 
-  Future profileLikeDislikeApi(
-      {required String uid,
-        required String proId,
-        required String action,
-      }) async {
+  Future<LikeActionResult> profileLikeDislikeApi({
+    required String uid,
+    required String proId,
+    required String action,
+  }) async {
     try {
-      Map data = {"uid": uid, "profile_id": proId, "action": action};
-
-      Response response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.likeDislike}", data: data);
-
-      if (response.statusCode == 200) {
-        if (response.data["Result"] == "true") {
-          return response.data["Result"];
-        } else {
-          Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
-        }
+      final data = {"uid": uid, "profile_id": proId, "action": action};
+      final Response response = await _api.sendRequest
+          .post("${Config.baseUrlApi}${Config.likeDislike}", data: data);
+      if (response.statusCode != 200) {
+        throw StateError("Unable to save profile action.");
       }
+      return LikeActionResult.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
     } catch (e) {
       emit(MatchErrorState(e.toString()));
-      rethrow;
+      return LikeActionResult(
+        success: false,
+        isMatch: false,
+        matchCreated: false,
+        message: e.toString(),
+      );
     }
   }
 
   loadingState(){
     emit(MatchLoadingState());
+  }
+
+  errorState(Object error) {
+    emit(MatchErrorState(error.toString()));
   }
 
   completeState(passedModel,likeMeModel,newMatchModel,favListModel){

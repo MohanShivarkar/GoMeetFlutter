@@ -9,12 +9,25 @@ window.agoraWebBridge = {
   localVideoTrack: null,
   remoteUsers: {},
   containers: {},
+  _initPromise: null,
+  _isLeaving: false,
   onJoinSuccessCallback: null,
   onUserJoinedCallback: null,
   onUserOfflineCallback: null,
+  onErrorCallback: null,
+  onConnectionStateCallback: null,
 
   _ringtoneAudioCtx: null,
   _ringtoneInterval: null,
+
+  _emitError: function(code, message) {
+    console.warn("[AgoraWeb] Error [" + code + "]:", message);
+    if (this.onErrorCallback) {
+      try {
+        this.onErrorCallback(String(code), String(message));
+      } catch(e) {}
+    }
+  },
 
   // --- Web Notification & Ringtone Methods ---
   requestNotificationPermission: async function() {
@@ -69,14 +82,13 @@ window.agoraWebBridge = {
       if (!AudioCtx) return;
       this._ringtoneAudioCtx = new AudioCtx();
       if (this._ringtoneAudioCtx.state === 'suspended') {
-        this._ringtoneAudioCtx.resume();
+        this._ringtoneAudioCtx.resume().catch(() => {});
       }
 
       const playBurst = () => {
         if (!this._ringtoneAudioCtx || this._ringtoneAudioCtx.state === 'closed') return;
         try {
           const now = this._ringtoneAudioCtx.currentTime;
-          // Dual frequency ringback tone: 440Hz + 480Hz
           const osc1 = this._ringtoneAudioCtx.createOscillator();
           const osc2 = this._ringtoneAudioCtx.createOscillator();
           const gain = this._ringtoneAudioCtx.createGain();
@@ -104,7 +116,6 @@ window.agoraWebBridge = {
 
       playBurst();
       this._ringtoneInterval = setInterval(playBurst, 4000);
-      console.log("[AgoraWeb] Ringtone started");
     } catch(err) {
       console.warn("[AgoraWeb] Ringtone failed to start:", err);
     }
@@ -119,12 +130,10 @@ window.agoraWebBridge = {
       try { this._ringtoneAudioCtx.close(); } catch(e) {}
       this._ringtoneAudioCtx = null;
     }
-    console.log("[AgoraWeb] Ringtone stopped");
   },
 
   // --- Agora Container Registration & Shadow DOM Traversal ---
   onContainerCreated: function(id, el) {
-    console.log("[AgoraWeb] Container created from Flutter:", id, el);
     this.containers[id] = el;
     if (id === 'agora-local-video' && this.localVideoTrack) {
       this._renderLocalVideo();
@@ -144,18 +153,15 @@ window.agoraWebBridge = {
     }
     if (this.containers[id]) return this.containers[id];
 
-    // Check direct ID in light DOM
     let el = document.getElementById(id);
     if (el) return el;
 
-    // Check flt-glass-pane shadowRoot explicitly
     const flt = document.querySelector('flt-glass-pane');
     if (flt && flt.shadowRoot) {
       const found = flt.shadowRoot.getElementById ? flt.shadowRoot.getElementById(id) : flt.shadowRoot.querySelector('#' + id);
       if (found) return found;
     }
 
-    // Traverse all DOM and shadow roots
     function findInTree(root) {
       if (!root) return null;
       if (root.getElementById) {
@@ -179,38 +185,47 @@ window.agoraWebBridge = {
   },
 
   // --- Client Lifecycle ---
-  initClient: async function(appId) {
-    if (!window.AgoraRTC) {
-      console.error("[AgoraWeb] AgoraRTC SDK not available on window!");
-      return false;
-    }
-    if (this.client) {
-      try { await this.leaveChannel(); } catch(e) {}
-    }
-    this.appId = appId;
-    this.client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
-    this._setupListeners();
+  initClient: function(appId) {
+    const run = async () => {
+      if (!window.AgoraRTC) {
+        this._emitError("SDK_MISSING", "Calling SDK failed to load. Please refresh and try again.");
+        return false;
+      }
+      if (this.client) {
+        try { await this.leaveChannel(); } catch(e) {}
+      }
+      this.appId = appId;
+      this.client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+      this._setupListeners();
 
-    if (AgoraRTC.onAudioAutoplayFailed) {
+      // Always assign autoplay-unlock handler (property starts undefined until set)
       AgoraRTC.onAudioAutoplayFailed = () => {
         console.warn("[AgoraWeb] Audio autoplay blocked. Waiting for user interaction to resume...");
         const unlock = () => {
-          AgoraRTC.resumeAudio();
-          console.log("[AgoraWeb] Audio resumed via user interaction");
+          try { AgoraRTC.resumeAudio(); } catch(e) {}
           window.removeEventListener("click", unlock);
           window.removeEventListener("touchstart", unlock);
         };
         window.addEventListener("click", unlock, { once: true });
         window.addEventListener("touchstart", unlock, { once: true });
       };
-    }
 
-    console.log("[AgoraWeb] Client initialized with appId:", appId);
-    return true;
+      console.log("[AgoraWeb] Client initialized with appId:", appId);
+      return true;
+    };
+    this._initPromise = run();
+    return this._initPromise;
   },
 
   _setupListeners: function() {
     if (!this.client) return;
+
+    this.client.on("connection-state-change", (curState, prevState, reason) => {
+      console.log("[AgoraWeb] Connection state:", prevState, "->", curState, reason || "");
+      if (this.onConnectionStateCallback) {
+        try { this.onConnectionStateCallback(String(curState), String(reason || "")); } catch(e) {}
+      }
+    });
 
     this.client.on("user-published", async (user, mediaType) => {
       console.log("[AgoraWeb] Remote user published:", user.uid, "mediaType:", mediaType);
@@ -218,11 +233,8 @@ window.agoraWebBridge = {
         await this.client.subscribe(user, mediaType);
         this.remoteUsers[user.uid] = user;
 
-        if (mediaType === "audio") {
-          if (user.audioTrack) {
-            user.audioTrack.play();
-            console.log("[AgoraWeb] Playing remote audio for:", user.uid);
-          }
+        if (mediaType === "audio" && user.audioTrack) {
+          user.audioTrack.play();
         }
         if (mediaType === "video") {
           this._renderRemoteVideo(user);
@@ -238,11 +250,19 @@ window.agoraWebBridge = {
 
     this.client.on("user-unpublished", (user, mediaType) => {
       console.log("[AgoraWeb] Remote user unpublished:", user.uid, mediaType);
+      if (mediaType === "video") {
+        const el = this._findContainer("agora-remote-video");
+        if (el) el.innerHTML = "";
+      }
     });
 
     this.client.on("user-left", (user, reason) => {
       console.log("[AgoraWeb] Remote user left:", user.uid, "reason:", reason);
       delete this.remoteUsers[user.uid];
+      const el = this._findContainer("agora-remote-video");
+      if (el && Object.keys(this.remoteUsers).length === 0) {
+        el.innerHTML = "";
+      }
       if (this.onUserOfflineCallback) {
         this.onUserOfflineCallback(user.uid);
       }
@@ -251,8 +271,13 @@ window.agoraWebBridge = {
 
   joinChannel: async function(appId, channel, token, uid, isVideo) {
     this.channel = channel;
+    // Wait for any in-flight initClient to finish before joining (prevents leave/join race)
+    if (this._initPromise) {
+      await this._initPromise;
+    }
     if (!this.client) {
-      await this.initClient(appId);
+      const ok = await this.initClient(appId);
+      if (!ok) return false;
     }
     try {
       console.log("[AgoraWeb] Joining channel:", channel, "uid:", uid, "isVideo:", isVideo);
@@ -260,11 +285,13 @@ window.agoraWebBridge = {
         appId,
         channel,
         (token && token !== appId) ? token : null,
-        uid ? parseInt(uid) : null
+        uid ? parseInt(uid, 10) : null
       );
       console.log("[AgoraWeb] Joined channel successfully with uid:", joinedUid);
 
       const tracksToPublish = [];
+      let micError = null;
+      let camError = null;
 
       // 1. Microphone track (Audio)
       try {
@@ -274,9 +301,10 @@ window.agoraWebBridge = {
           AGC: true
         });
         tracksToPublish.push(this.localAudioTrack);
-        console.log("[AgoraWeb] Local microphone track ready");
       } catch (err) {
-        console.warn("[AgoraWeb] Failed to create mic track:", err);
+        micError = err;
+        const code = (err && (err.code || err.name)) || "MIC_ERROR";
+        this._emitError(code, "Microphone permission denied or no microphone found.");
       }
 
       // 2. Camera track (Video)
@@ -287,16 +315,18 @@ window.agoraWebBridge = {
             facingMode: "user"
           });
           tracksToPublish.push(this.localVideoTrack);
-          console.log("[AgoraWeb] Local camera track ready");
           setTimeout(() => this._renderLocalVideo(), 300);
         } catch (err) {
-          console.warn("[AgoraWeb] Failed to create camera track:", err);
+          camError = err;
+          const code = (err && (err.code || err.name)) || "CAMERA_ERROR";
+          this._emitError(code, "Camera permission denied or no camera found.");
         }
       }
 
       if (tracksToPublish.length > 0) {
         await this.client.publish(tracksToPublish);
-        console.log("[AgoraWeb] Published tracks successfully");
+      } else if (micError && (!isVideo || camError)) {
+        this._emitError("PERMISSION_DENIED", "Please allow microphone/camera permissions in your browser to call.");
       }
 
       if (this.onJoinSuccessCallback) {
@@ -304,7 +334,7 @@ window.agoraWebBridge = {
       }
       return true;
     } catch (e) {
-      console.error("[AgoraWeb] joinChannel error:", e);
+      this._emitError((e && e.code) || "JOIN_FAILED", (e && e.message) || "Unable to connect to call.");
       return false;
     }
   },
@@ -318,11 +348,8 @@ window.agoraWebBridge = {
       el.style.height = "100%";
       el.style.position = "relative";
       this.localVideoTrack.play(el, { fit: "cover" });
-      console.log("[AgoraWeb] Local video mounted in container");
     } else if (retries > 0) {
       setTimeout(() => this._renderLocalVideo(retries - 1), 200);
-    } else {
-      console.warn("[AgoraWeb] Container #agora-local-video not found after retries");
     }
   },
 
@@ -337,16 +364,14 @@ window.agoraWebBridge = {
       el.style.top = "0";
       el.style.left = "0";
       user.videoTrack.play(el, { fit: "cover" });
-      console.log("[AgoraWeb] Remote video mounted in container for uid:", user.uid);
     } else if (retries > 0) {
       setTimeout(() => this._renderRemoteVideo(user, retries - 1), 200);
-    } else {
-      console.warn("[AgoraWeb] Container #agora-remote-video not found after retries for uid:", user.uid);
     }
   },
 
   leaveChannel: async function() {
-    console.log("[AgoraWeb] Leaving channel...");
+    if (this._isLeaving) return;
+    this._isLeaving = true;
     this.stopRingtone();
     try {
       if (this.localAudioTrack) {
@@ -360,26 +385,41 @@ window.agoraWebBridge = {
         this.localVideoTrack = null;
       }
       if (this.client) {
-        await this.client.leave();
+        try { await this.client.leave(); } catch (e) {}
+        this.client.removeAllListeners();
+        this.client = null;
       }
       this.remoteUsers = {};
-      console.log("[AgoraWeb] Left channel cleanly");
+      const localEl = this._findContainer("agora-local-video");
+      if (localEl) localEl.innerHTML = "";
+      const remoteEl = this._findContainer("agora-remote-video");
+      if (remoteEl) remoteEl.innerHTML = "";
     } catch (e) {
       console.warn("[AgoraWeb] Error leaving channel:", e);
+    } finally {
+      this._isLeaving = false;
     }
   },
 
   muteLocalAudio: function(mute) {
     if (this.localAudioTrack) {
       this.localAudioTrack.setEnabled(!mute);
-      console.log("[AgoraWeb] Mic enabled:", !mute);
     }
+  },
+
+  muteAllRemoteAudio: function(mute) {
+    Object.values(this.remoteUsers).forEach((user) => {
+      if (user && user.audioTrack) {
+        try {
+          user.audioTrack.setVolume(mute ? 0 : 100);
+        } catch(e) {}
+      }
+    });
   },
 
   muteLocalVideo: function(mute) {
     if (this.localVideoTrack) {
       this.localVideoTrack.setEnabled(!mute);
-      console.log("[AgoraWeb] Camera enabled:", !mute);
     }
   },
 
@@ -391,7 +431,6 @@ window.agoraWebBridge = {
         const cur = this.localVideoTrack.getTrackLabel();
         const nextCam = cams.find(c => c.label !== cur) || cams[0];
         await this.localVideoTrack.setDevice(nextCam.deviceId);
-        console.log("[AgoraWeb] Switched camera to:", nextCam.label);
       }
     } catch (e) {
       console.warn("[AgoraWeb] switchCamera error:", e);
@@ -401,7 +440,6 @@ window.agoraWebBridge = {
   trackUserPresence: function(uid) {
     if (!uid) return;
     window._lovecloud_uid = uid;
-    console.log("[AgoraWeb] Tracking presence for UID:", uid);
   }
 };
 
@@ -432,4 +470,3 @@ window.addEventListener("beforeunload", function() {
     }
   } catch(e) {}
 });
-

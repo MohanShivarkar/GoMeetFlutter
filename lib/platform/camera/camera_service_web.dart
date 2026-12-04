@@ -1,52 +1,78 @@
-// Web stub — camera service for web platform.
+// Web camera service — delegates gallery & camera capture to the federated
+// `image_picker` / `image_picker_for_web` plugin and live video preview to the
+// browser's `getUserMedia` API via a conditional web helper.
 //
-// pickImageFromGallery() and capturePhoto() delegate to image_picker_for_web
-// at runtime in the browser. openCameraStream() opens a live camera feed via
-// the browser's getUserMedia API.
-//
-// This file is VM-test-safe: dart:html is NOT imported at the top level.
-// The getUserMedia integration is exercised in browser integration tests
-// (p1-010: flutter run -d chrome). Unit tests cover instantiation and the
-// XFile value contract (pure cross_file, no browser APIs at test time).
-//
-// At compile time the conditional-import shim (camera_service.dart) selects
-// this file only on web (dart.library.html), so mobile builds are unaffected.
+// This file remains Dart-VM-test-safe because `dart:html` is isolated inside
+// `camera_stream_web.dart` behind `if (dart.library.html)`.
 
 import 'package:cross_file/cross_file.dart';
+import 'package:image_picker/image_picker.dart';
+import 'camera_stream_stub.dart'
+    if (dart.library.html) 'camera_stream_web.dart' as web_stream;
+
+typedef PickImageFn = Future<XFile?> Function({
+  required ImageSource source,
+  double? maxWidth,
+  double? maxHeight,
+  int? imageQuality,
+  CameraDevice preferredCameraDevice,
+});
+
+typedef OpenStreamFn = Future<dynamic> Function();
 
 class CameraServiceWeb {
-  /// Opens the device gallery (file-picker) and returns the selected image.
-  /// Delegates to [image_picker_for_web] at runtime; returns null if the user
-  /// cancels or the browser does not support the File API.
-  Future<XFile?> pickImageFromGallery() async {
-    // image_picker_for_web.ImagePickerPlugin is loaded lazily via the
-    // image_picker federated plugin — it registers itself on the web platform.
-    // Calling ImagePicker().pickImage(source: ImageSource.gallery) on web
-    // routes through image_picker_for_web automatically.
-    return null; // replaced by image_picker's web implementation at runtime
+  CameraServiceWeb({
+    ImagePicker? picker,
+    PickImageFn? pickImageOverride,
+    OpenStreamFn? openStreamOverride,
+  })  : _picker = picker ?? ImagePicker(),
+        _pickImageOverride = pickImageOverride,
+        _openStreamOverride = openStreamOverride;
+
+  final ImagePicker _picker;
+  final PickImageFn? _pickImageOverride;
+  final OpenStreamFn? _openStreamOverride;
+
+  Future<XFile?> _pick(ImageSource source, CameraDevice device) async {
+    try {
+      if (_pickImageOverride != null) {
+        return await _pickImageOverride(
+          source: source,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 85,
+          preferredCameraDevice: device,
+        );
+      }
+      return await _picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+        preferredCameraDevice: device,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
-  /// Captures a photo using the device camera (browser getUserMedia).
-  /// Returns null if the user cancels or camera access is denied.
-  Future<XFile?> capturePhoto() async {
-    return null; // replaced by image_picker's web implementation at runtime
-  }
+  /// Opens the browser file picker for image selection via `image_picker_for_web`.
+  /// Returns `null` if the user cancels or picking fails.
+  Future<XFile?> pickImageFromGallery() =>
+      _pick(ImageSource.gallery, CameraDevice.rear);
 
-  /// Opens a live video stream connected to the user-facing camera.
-  ///
-  /// At runtime in Chrome this calls:
-  ///   window.navigator.mediaDevices.getUserMedia({'video': {'facingMode': 'user'}, 'audio': false})
-  ///
-  /// Returns the raw [MediaStream] as dynamic so this file does not need to
-  /// import dart:html (which is unavailable on the Dart VM test runner).
-  /// Callers cast the result to html.MediaStream on the web platform only.
-  ///
-  /// Returns null if the browser does not support getUserMedia or the user
-  /// denies camera permission.
+  /// Captures a photo using the browser camera (`capture="user"` on mobile web,
+  /// graceful file picker fallback on desktop browsers).
+  /// Returns `null` if the user cancels or camera access is denied.
+  Future<XFile?> capturePhoto() =>
+      _pick(ImageSource.camera, CameraDevice.front);
+
+  /// Opens a live user-facing browser video MediaStream via `getUserMedia`.
+  /// Returns `null` if unsupported, insecure context, or camera permission is denied.
   Future<dynamic> openCameraStream() async {
-    // dart:html usage is deferred to the browser integration layer (p1-010).
-    // In a full web build, this method is overridden by the platform-compiled
-    // version that calls html.window.navigator.mediaDevices?.getUserMedia().
-    return null;
+    if (_openStreamOverride != null) {
+      return await _openStreamOverride();
+    }
+    return await web_stream.openBrowserCameraStream();
   }
 }

@@ -9,7 +9,7 @@ void main() {
   group('OfflineBanner', () {
     testWidgets('does not show banner when stream emits wifi connectivity',
         (tester) async {
-      final controller = StreamController<List<ConnectivityResult>>();
+      final controller = StreamController<ConnectivityResult>();
       addTearDown(controller.close);
 
       await tester.pumpWidget(
@@ -21,7 +21,7 @@ void main() {
         ),
       );
 
-      controller.add([ConnectivityResult.wifi]);
+      controller.add(ConnectivityResult.wifi);
       await tester.pump();
 
       expect(find.textContaining('offline'), findsNothing);
@@ -29,7 +29,7 @@ void main() {
 
     testWidgets('shows banner when stream emits ConnectivityResult.none',
         (tester) async {
-      final controller = StreamController<List<ConnectivityResult>>();
+      final controller = StreamController<ConnectivityResult>();
       addTearDown(controller.close);
 
       await tester.pumpWidget(
@@ -41,7 +41,7 @@ void main() {
         ),
       );
 
-      controller.add([ConnectivityResult.none]);
+      controller.add(ConnectivityResult.none);
       await tester.pump();
 
       expect(find.textContaining('offline'), findsOneWidget);
@@ -50,7 +50,7 @@ void main() {
 
     testWidgets('hides banner automatically when connectivity is restored',
         (tester) async {
-      final controller = StreamController<List<ConnectivityResult>>();
+      final controller = StreamController<ConnectivityResult>();
       addTearDown(controller.close);
 
       await tester.pumpWidget(
@@ -62,17 +62,17 @@ void main() {
         ),
       );
 
-      controller.add([ConnectivityResult.none]);
-      await tester.pump();
+      controller.add(ConnectivityResult.none);
+      await tester.pumpAndSettle();
       expect(find.textContaining('offline'), findsOneWidget);
 
-      controller.add([ConnectivityResult.mobile]);
-      await tester.pump();
+      controller.add(ConnectivityResult.mobile);
+      await tester.pumpAndSettle();
       expect(find.textContaining('offline'), findsNothing);
     });
 
     testWidgets('banner is dismissable via close button', (tester) async {
-      final controller = StreamController<List<ConnectivityResult>>();
+      final controller = StreamController<ConnectivityResult>();
       addTearDown(controller.close);
 
       await tester.pumpWidget(
@@ -84,7 +84,7 @@ void main() {
         ),
       );
 
-      controller.add([ConnectivityResult.none]);
+      controller.add(ConnectivityResult.none);
       await tester.pump();
       expect(find.textContaining('offline'), findsOneWidget);
 
@@ -95,7 +95,7 @@ void main() {
 
     testWidgets('child widget is always rendered regardless of banner state',
         (tester) async {
-      final controller = StreamController<List<ConnectivityResult>>();
+      final controller = StreamController<ConnectivityResult>();
       addTearDown(controller.close);
 
       await tester.pumpWidget(
@@ -107,7 +107,7 @@ void main() {
         ),
       );
 
-      controller.add([ConnectivityResult.none]);
+      controller.add(ConnectivityResult.none);
       await tester.pump();
 
       expect(find.text('App Content'), findsOneWidget);

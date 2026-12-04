@@ -85,9 +85,8 @@ class Themes {
     indicatorColor: AppColors.black,
     appBarTheme: AppBarTheme(
       elevation: 0,
-      backgroundColor: AppColors.appBgColordart,
+      backgroundColor: AppColors.appBgColorlite,
       iconTheme: IconThemeData(color: AppColors.textLight),
-
     ),
   );
 
@@ -141,7 +140,7 @@ class Themes {
     appBarTheme: AppBarTheme(
       elevation: 0,
       backgroundColor: AppColors.appBgColordart,
-      iconTheme: IconThemeData(color: AppColors.textLight),
+      iconTheme: IconThemeData(color: AppColors.textDark),
     ),
   );
 }

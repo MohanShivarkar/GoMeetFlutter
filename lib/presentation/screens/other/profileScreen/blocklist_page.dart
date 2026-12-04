@@ -1,16 +1,14 @@
 // ignore_for_file: avoid_print, camel_case_types
 
-import 'dart:ui';
 import 'package:dating/presentation/screens/other/profileScreen/profile_provider.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:lottie/lottie.dart';
 import 'package:provider/provider.dart';
-import '../../../../core/config.dart';
 import '../../../../core/ui.dart';
 import '../../../../language/localization/app_localization.dart';
 import '../../../widgets/main_button.dart';
 import '../../../widgets/other_widget.dart';
+import '../../../widgets/profile_match_card.dart';
 
 class Block_List extends StatefulWidget {
   const Block_List({Key? key}) : super(key: key);
@@ -25,10 +23,13 @@ class _Block_ListState extends State<Block_List> {
 
   @override
   void initState() {
-    // TODO: implement initState
-    profileProvider = Provider.of<ProfileProvider>(context,listen: false);
-    profileProvider.blocklistaApi(context);
     super.initState();
+    profileProvider = Provider.of<ProfileProvider>(context, listen: false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        profileProvider.blocklistaApi(context);
+      }
+    });
   }
 
   @override
@@ -42,13 +43,20 @@ class _Block_ListState extends State<Block_List> {
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         surfaceTintColor: Colors.transparent,
         title: Text(
-          "Blocked Users (${profileProvider.blocklistApi.blocklist?.length})",
+          "Blocked Users (${profileProvider.blockedProfiles.length})",
           style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 20),
         ),
       ),
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body:
-      profileProvider.blocklistApi.blocklist!.isEmpty ? notFoundPage() : SingleChildScrollView(
+      profileProvider.isBlockListLoading && profileProvider.blockedProfiles.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : profileProvider.blockListError != null && profileProvider.blockedProfiles.isEmpty
+          ? errorPage(profileProvider.blockListError!)
+          : profileProvider.blockedProfiles.isEmpty ? notFoundPage() : RefreshIndicator(
+        onRefresh: () => profileProvider.blocklistaApi(context),
+        child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: Column(
@@ -57,223 +65,86 @@ class _Block_ListState extends State<Block_List> {
             mainAxisSize: MainAxisSize.min,
             children: [
               GridView.builder(
-                physics: const BouncingScrollPhysics(),
+                physics: const NeverScrollableScrollPhysics(),
                 shrinkWrap: true,
-                padding: const EdgeInsets.symmetric(horizontal: 15),
-                itemCount: profileProvider.blocklistApi.blocklist?.length,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                itemCount: profileProvider.blockedProfiles.length,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
                     mainAxisExtent: 250
                 ),
                 itemBuilder: (context, index) {
-                  return ClipRRect(
-                    borderRadius:
-                    const BorderRadius.vertical(bottom: Radius.circular(30)),
-                    child: InkWell(
-                      onTap: () {
-                        showModalBottomSheet(
-                          context: context,
-                          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.only(topRight: Radius.circular(15),topLeft: Radius.circular(15))),
-                          builder: (context) {
-                            return Stack(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.all(15),
-                                  child: SingleChildScrollView(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(AppLocalizations.of(context)?.translate("Unblock ${profileProvider.blocklistApi.blocklist?[index].profileName}?") ?? "Unblock ${profileProvider.blocklistApi.blocklist?[index].profileName}?", style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 20)),
-                                        const SizedBox(height: 15),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: OutlinedButton(
-                                                style: ButtonStyle(side: MaterialStatePropertyAll(BorderSide(color: AppColors.appColor)),elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),backgroundColor: const MaterialStatePropertyAll(Colors.white)),
-                                                onPressed: () {
-                                                  Navigator.pop(context);
-                                                  print(" + + + + + + + : ------   ${profileProvider.blocklistApi.blocklist?[index].profileId}");
-                                                },
-                                                child: Text(AppLocalizations.of(context)?.translate("Cancel") ?? "Cancel",style: TextStyle(color: AppColors.appColor)),
-                                              ),
+                  final blockedProfile = profileProvider.blockedProfiles[index];
+                  return ProfileMatchCard(
+                    name: blockedProfile.profileName ?? '',
+                    age: blockedProfile.profileAge,
+                    bio: blockedProfile.profileBio ?? '',
+                    distance: blockedProfile.profileDistance ?? '',
+                    matchRatio: blockedProfile.matchRatio,
+                    images: blockedProfile.profileImages,
+                    onTap: () {
+                      showModalBottomSheet(
+                        context: context,
+                        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.only(topRight: Radius.circular(15),topLeft: Radius.circular(15))),
+                        builder: (sheetContext) {
+                          return Stack(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.all(15),
+                                child: SingleChildScrollView(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(AppLocalizations.of(sheetContext)?.translate("Unblock ${blockedProfile.profileName}?") ?? "Unblock ${blockedProfile.profileName}?", style: Theme.of(sheetContext).textTheme.headlineSmall?.copyWith(fontSize: 20)),
+                                      const SizedBox(height: 15),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: OutlinedButton(
+                                              style: ButtonStyle(side: MaterialStatePropertyAll(BorderSide(color: AppColors.appColor)),elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),backgroundColor: const MaterialStatePropertyAll(Colors.white)),
+                                              onPressed: () {
+                                                Navigator.pop(sheetContext);
+                                              },
+                                              child: Text(AppLocalizations.of(sheetContext)?.translate("Cancel") ?? "Cancel",style: TextStyle(color: AppColors.appColor)),
                                             ),
-                                            const SizedBox(width: 8,),
-                                            Expanded(
-                                              child: MainButton(
-                                                  bgColor: AppColors.appColor,titleColor: Colors.white,
-                                                  title: AppLocalizations.of(context)?.translate("Unblock") ?? "Unblock",
-                                                  onTap: () {
-                                                    profileProvider.unblockApi(context: context, profileblock: "${profileProvider.blocklistApi.blocklist?[index].profileId}").then((value) {
-                                                      Navigator.pop(context);
-                                                      profileProvider.blocklistaApi(context);
-                                                      setState(() {
-                                                      });
-                                                    });
+                                          ),
+                                          const SizedBox(width: 8,),
+                                          Expanded(
+                                            child: MainButton(
+                                                bgColor: AppColors.appColor,titleColor: Colors.white,
+                                                title: AppLocalizations.of(sheetContext)?.translate("Unblock") ?? "Unblock",
+                                                onTap: () async {
+                                                  final profileId = (blockedProfile.profileId ?? "").toString().trim();
+                                                  final unblocked = await profileProvider.unblockApi(context: sheetContext, profileblock: profileId);
+                                                  if (sheetContext.mounted) Navigator.pop(sheetContext);
+                                                  if (unblocked && mounted) {
+                                                    setState(() {});
+                                                    await profileProvider.blocklistaApi(this.context);
                                                   }
-                                              ),
+                                                }
                                             ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 15),
-                                      ],
-                                    ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 15),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            );
-                          },
-                        );
-                      },
-                      child: Stack(
-                        alignment: Alignment.topCenter,
-                        children: [
-                          Container(
-                            decoration: BoxDecoration(
-                                image: DecorationImage(
-                                    image: NetworkImage("${Config.baseUrl}${profileProvider.blocklistApi.blocklist?[index].profileImages?.first}"),
-                                    fit: BoxFit.cover),
-                                border: Border.all(
-                                    color: AppColors.appColor, width: 4),
-                                borderRadius: BorderRadius.circular(30),
-                                color: AppColors.greyLight),
-                          ),
-                          SvgPicture.asset("assets/Image/Rectangle.svg",
-                              fit: BoxFit.fitWidth,
-                              colorFilter: ColorFilter.mode(
-                                  AppColors.appColor.withOpacity(0.8),
-                                  BlendMode.srcIn)),
-                          Container(
-                            height: 30,
-                            width: 80,
-                            decoration: BoxDecoration(
-                                color: AppColors.appColor,
-                                borderRadius: const BorderRadius.vertical(
-                                    bottom: Radius.circular(15))),
-                            child: Center(
-                              child: RichText(
-                                  text: TextSpan(children: [
-                                    TextSpan(
-                                      text:
-                                      "${profileProvider.blocklistApi.blocklist?[index].matchRatio.toString().split(".").first}% ",
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall!
-                                          .copyWith(
-                                          color: AppColors.white, fontSize: 12),
-                                    ),
-                                    TextSpan(
-                                      text: AppLocalizations.of(context)?.translate("Match") ?? "Match",
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall!
-                                          .copyWith(
-                                          color: AppColors.white, fontSize: 12),
-                                    ),
-                                  ])),
-                            ),
-                          ),
-                          Positioned(
-                            bottom: 80,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(20),
-                              child: Container(
-                                alignment: Alignment.center,
-                                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-                                decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.4),
-                                    borderRadius: BorderRadius.circular(20)),
-                                child: BackdropFilter(
-                                  filter: ImageFilter.blur(
-                                      sigmaX: 10, sigmaY: 10),
-                                  child: RichText(
-                                      text: TextSpan(children: [
-                                        TextSpan(
-                                          text: "${profileProvider.blocklistApi.blocklist?[index].profileDistance} ",
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodyMedium!.copyWith(
-                                              color: Colors.white,
-                                              fontSize: 12),
-                                        ),
-                                        TextSpan(
-                                          text: AppLocalizations.of(context)?.translate("Away") ?? "Away",
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodyMedium!
-                                              .copyWith(
-                                              color: Colors.white,
-                                              fontSize: 12),
-                                        ),
-                                      ])),
-
-                                ),
                               ),
-                            ),
-                          ),
-                          Positioned(
-                            bottom: 0,
-                            child: Container(
-                              width: MediaQuery.of(context).size.width /2 ,
-                              padding: const EdgeInsets.symmetric(horizontal: 15),
-                              child: Column(
-                                children: [
-
-
-
-
-                                  const SizedBox(
-                                    height: 10,
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                                    child: Text(
-                                        "${profileProvider.blocklistApi.blocklist?[index].profileName.toString()},${profileProvider.blocklistApi.blocklist?[index].profileAge}",
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyLarge!
-                                            .copyWith(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 15),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis),
-                                  ),
-                                  const SizedBox(
-                                    height: 3,
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                                    child: Text(
-                                        profileProvider.blocklistApi.blocklist![index].profileBio.toString().toUpperCase(),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall!
-                                            .copyWith(
-                                            color: Colors.white,
-                                            wordSpacing: 2,
-                                            fontSize: 12),
-                                        maxLines: 2,
-                                        textAlign: TextAlign.center,
-                                        overflow: TextOverflow.ellipsis),
-                                  ),
-                                  const SizedBox(
-                                    height: 15,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                            ],
+                          );
+                        },
+                      );
+                    },
                   );
                 },
               )
             ],
           ),
         ),
+      ),
       )
     );
   }
@@ -284,7 +155,32 @@ class _Block_ListState extends State<Block_List> {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Center(child: Lottie.asset("assets/Image/empty-match.json")),
+        Text(AppLocalizations.of(context)?.translate("You haven't blocked anyone.") ?? "You haven't blocked anyone.",
+            style: Theme.of(context).textTheme.bodyMedium),
       ],
+    );
+  }
+
+  Widget errorPage(String message) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.cloud_off, size: 48, color: Colors.grey),
+            const SizedBox(height: 12),
+            Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              key: const Key("blocklist-retry"),
+              onPressed: () => profileProvider.blocklistaApi(context),
+              style: ButtonStyle(backgroundColor: MaterialStatePropertyAll(AppColors.appColor)),
+              child: Text(AppLocalizations.of(context)?.translate("Retry") ?? "Retry", style: const TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

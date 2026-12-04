@@ -71,8 +71,12 @@
     	<true/>
     	<key>FacebookClientToken</key>
     	<string>9341c6b217ae83bf296485ad0a239088</string>
-    	<key>FirebaseAppDelegateProxyEnabled</key>
-    	<false/>
+	<key>FirebaseAppDelegateProxyEnabled</key>
+	<false/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
         <key>CFBundleURLTypes</key>
          <array>
            <dict>

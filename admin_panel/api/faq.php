@@ -1,13 +1,30 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-header('Content-type: text/json');
-$data = json_decode(file_get_contents('php://input'), true);
-$uid = isset($data['uid']) ? strip_tags(mysqli_real_escape_string($dating, (string)$data['uid'])) : '0';
-$check = $dating->query("select * from tbl_faq where status=1");
-$op = array();
-while($row = $check->fetch_assoc())
-{
-		$op[] = $row;
+<?php
+require dirname(__DIR__) . '/inc/Connection.php';
+require_once dirname(__DIR__) . '/inc/UserSafety.php';
+
+header('Content-Type: application/json; charset=utf-8');
+
+try {
+    $rows = lc_rows(
+        $dating,
+        'SELECT id, question, answer, status FROM tbl_faq WHERE status = ? ORDER BY id ASC',
+        'i',
+        array(1)
+    );
+    $faqData = array();
+    foreach ($rows as $row) {
+        $faqData[] = array(
+            'id' => (string)$row['id'],
+            'question' => (string)($row['question'] ?? ''),
+            'answer' => (string)($row['answer'] ?? ''),
+            'status' => (string)($row['status'] ?? '1'),
+        );
+    }
+    lc_json_response(200, true, 'Faq List Get Successfully!!', array(
+        'FaqData' => $faqData,
+    ));
+} catch (Throwable $exception) {
+    lc_json_response(500, false, 'Unable to load FAQs right now. Please try again.', array(
+        'FaqData' => array(),
+    ));
 }
-$returnArr = array("FaqData"=>$op,"ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Faq List Get Successfully!!");
-echo json_encode($returnArr);

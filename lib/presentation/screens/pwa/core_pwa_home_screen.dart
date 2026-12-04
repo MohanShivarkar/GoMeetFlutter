@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:dating/data/localdatabase.dart';
+import 'package:dating/presentation/firebase/call_deeplink_screen.dart';
+import 'package:dating/presentation/firebase/call_signal_helper.dart';
 import 'package:dating/presentation/screens/BottomNavBar/home_screen.dart';
 import 'package:dating/presentation/screens/splash_bording/auth_screen.dart';
 import 'package:dating/presentation/screens/splash_bording/onbording_screens.dart';
@@ -26,14 +28,29 @@ class _CorePwaHomeScreenState extends State<CorePwaHomeScreen> {
   }
 
   Future<Map<String, dynamic>?> _loadSession() async {
-    final raw = await Preferences.fetchUserDetails();
-    if (raw.isEmpty) {
-      return null;
-    }
+    try {
+      final raw = await Preferences.fetchUserDetails();
+      if (raw.isEmpty) {
+        return null;
+      }
 
-    final decoded = jsonDecode(raw);
-    if (decoded is Map<String, dynamic>) {
-      return decoded;
+      // Require a Bearer auth token so legacy token-less sessions cleanly
+      // re-authenticate once rather than hitting 401 on protected endpoints.
+      final token = await Preferences.getAuthToken();
+      if (token == null || token.isEmpty) {
+        await Preferences.clear();
+        return null;
+      }
+
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final map = Map<String, dynamic>.from(decoded);
+        if (Preferences.hasValidUserId(map)) {
+          return map;
+        }
+      }
+    } catch (_) {
+      await Preferences.clear();
     }
 
     return null;
@@ -46,6 +63,19 @@ class _CorePwaHomeScreenState extends State<CorePwaHomeScreen> {
     }
 
     if (session != null) {
+      final currentUri = Uri.base;
+      if (CallSignalHelper.isCallDeepLinkUri(currentUri)) {
+        final typeHint = CallSignalHelper.parseCallDeepLinkTypeFromUri(currentUri);
+        final targetRoute = typeHint != null
+            ? '${CallDeepLinkScreen.callRoute}?type=$typeHint'
+            : CallDeepLinkScreen.callRoute;
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          targetRoute,
+          (route) => false,
+        );
+        return;
+      }
       Navigator.pushNamedAndRemoveUntil(
         context,
         HomeScreen.homeScrennRoute,

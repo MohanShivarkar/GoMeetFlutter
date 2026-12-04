@@ -3,14 +3,15 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dating/language/localization/app_localization.dart';
+import 'package:dating/presentation/firebase/call_signal_helper.dart';
 import 'package:dating/presentation/firebase/chat_service.dart';
 import 'package:dating/presentation/firebase/chatting_provider.dart';
 import 'package:dating/presentation/firebase/videocall_screen.dart';
 import 'package:dating/presentation/screens/AudioCall/audio_callingscreen.dart';
 import 'package:dating/presentation/screens/BottomNavBar/homeProvider/homeprovier.dart';
 import 'package:dating/presentation/screens/other/premium/premium.dart';
+import 'package:dating/core/api.dart';
 import 'package:dating/core/web_call_helper.dart';
-import 'package:dio/dio.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart' as emoji;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -22,6 +23,7 @@ import '../../EMOJICODE.dart';
 import '../../Logic/cubits/Home_cubit/home_cubit.dart';
 import '../../Logic/cubits/Home_cubit/homestate.dart';
 import '../../core/config.dart';
+import '../../core/app_route_observer.dart';
 import '../../core/ui.dart';
 import '../../data/localdatabase.dart';
 import '../../data/models/usermodel.dart';
@@ -41,18 +43,21 @@ class ChattingPage extends StatefulWidget {
   final String resiverUserId;
   final String resiverUseremail;
   final String proPic;
-  Map<String, dynamic>? userData;
+  final Map<String, dynamic>? userData;
    ChattingPage({super.key, required this.resiverUserId, required this.resiverUseremail, required this.proPic, this.userData,});
 
   @override
   State<ChattingPage> createState() => _ChattingPageState();
 }
 
-class _ChattingPageState extends State<ChattingPage> {
+class _ChattingPageState extends State<ChattingPage> with RouteAware {
   late ChattingProvider chattingProvider;
   late PremiumProvider premiumProvider;
   late DetailProvider detailProvider;
   late HomeProvider homeProvider;
+  late ChatServices chatService;
+  String? _currentChatUserId;
+  PageRoute<dynamic>? _observedRoute;
 
   @override
   void initState() {
@@ -62,111 +67,44 @@ class _ChattingPageState extends State<ChattingPage> {
     print("-------------SSSSSSS-----------------------------${Provider.of<HomeProvider>(context, listen: false).uid}");
     chattingProvider = Provider.of<ChattingProvider>(context, listen: false);
     detailProvider = Provider.of<DetailProvider>(context, listen: false);
+    chatService = Provider.of<ChatServices>(context, listen: false);
 
     final homeProv = Provider.of<HomeProvider>(context, listen: false);
-    String myUid = (homeProv.uid ?? "").toString();
-    if (myUid.isEmpty && homeProv.userlocalData.userLogin?.id != null) {
-      myUid = homeProv.userlocalData.userLogin!.id.toString();
-    }
+    homeProvider = homeProv;
+    String myUid = (homeProv.uid ?? homeProv.userlocalDataOrNull?.userLogin?.id ?? "").toString();
 
     if (myUid.isNotEmpty) {
-      Provider.of<ChatServices>(context, listen: false).getMessageNew(
-        userId: myUid,
-        otherUserId: widget.resiverUserId.toString(),
-      );
       chattingProvider.updateUid(myUid);
-
-      // Ensure users and room exist, and mark incoming messages as read/delivered
-      try {
-        List<String> ids = [myUid, widget.resiverUserId.toString()];
-        ids.sort();
-        String chatRoomId = ids.join("_");
-        final myPic = homeProv.userlocalData.userLogin?.otherPic ?? (homeProv.userlocalData.userLogin?.profilePic?.toString() ?? "");
-
-        FirebaseFirestore.instance.collection("chat_rooms").doc(chatRoomId).set({
-          "participants": ids,
-          "users": {
-            myUid: {
-              "name": homeProv.userlocalData.userLogin?.name ?? "User",
-              "pic": myPic,
-            },
-            widget.resiverUserId.toString(): {
-              "name": widget.resiverUseremail,
-              "pic": widget.proPic,
-            }
-          }
-        }, SetOptions(merge: true));
-
-        FirebaseFirestore.instance
-            .collection("chat_rooms")
-            .doc(chatRoomId)
-            .collection("message")
-            .where("reciverId", isEqualTo: myUid)
-            .where("isRead", isEqualTo: false)
-            .get()
-            .then((snap) {
-          for (var d in snap.docs) {
-            d.reference.update({"isRead": true, "isDelivered": true}).catchError((_) {});
-          }
-        }).catchError((_) {});
-
-        FirebaseFirestore.instance.collection("chat_rooms").doc(chatRoomId).get().then((rDoc) {
-          if (rDoc.exists && rDoc.data()?["lastSender"] != myUid) {
-            rDoc.reference.update({"isRead": true, "isDelivered": true}).catchError((_) {});
-          }
-        }).catchError((_) {});
-
-        FirebaseFirestore.instance.collection("datingUser").doc(myUid).set({
-          "uid": myUid,
-          "name": homeProv.userlocalData.userLogin?.name ?? "User",
-          "pro_pic": myPic,
-          "isOnline": true,
-        }, SetOptions(merge: true));
-
-        FirebaseFirestore.instance.collection("datingUser").doc(widget.resiverUserId.toString()).set({
-          "uid": widget.resiverUserId.toString(),
-          "name": widget.resiverUseremail,
-          "pro_pic": widget.proPic,
-          "isOnline": true,
-        }, SetOptions(merge: true));
-      } catch (_) {}
+      unawaited(_openConversation(myUid));
     } else {
-      Preferences.fetchUserDetails().then((raw) {
-        if (raw.isNotEmpty) {
-          try {
-            final userModel = userModelFromJson(raw);
-            final fetchedId = (userModel.userLogin?.id ?? "").toString();
-            if (fetchedId.isNotEmpty) {
-              homeProv.uid = fetchedId;
-              Provider.of<ChatServices>(context, listen: false).getMessageNew(
-                userId: fetchedId,
-                otherUserId: widget.resiverUserId.toString(),
-              );
-              chattingProvider.updateUid(fetchedId);
-
-              FirebaseFirestore.instance.collection("datingUser").doc(fetchedId).set({
-                "uid": fetchedId,
-                "name": userModel.userLogin?.name ?? "User",
-                "pro_pic": userModel.userLogin?.otherPic ?? (userModel.userLogin?.profilePic?.toString() ?? ""),
-                "isOnline": true,
-              }, SetOptions(merge: true));
-
-              FirebaseFirestore.instance.collection("datingUser").doc(widget.resiverUserId.toString()).set({
-                "uid": widget.resiverUserId.toString(),
-                "name": widget.resiverUseremail,
-                "pro_pic": widget.proPic,
-                "isOnline": true,
-              }, SetOptions(merge: true));
-            }
-          } catch (_) {}
+      unawaited(() async {
+        try {
+          final raw = await Preferences.fetchUserDetails();
+          if (raw.isEmpty) {
+            throw StateError('No signed-in user is available for chat.');
+          }
+          final userModel = userModelFromJson(raw);
+          final fetchedId = (userModel.userLogin?.id ?? '').toString();
+          if (fetchedId.isEmpty) {
+            throw StateError('The signed-in user has no user ID.');
+          }
+          homeProv.uid = fetchedId;
+          homeProv.userlocalData = userModel;
+          chattingProvider.updateUid(fetchedId);
+          await _openConversation(fetchedId);
+        } catch (error) {
+          debugPrint('Unable to initialize the conversation: $error');
+          if (mounted) {
+            Provider.of<ChatServices>(context, listen: false).reportInitializationError(error);
+          }
         }
-      });
+      }());
     }
 
+    chattingProvider.getblockklisttApi(context);
     chattingProvider.isMeassageAvalable(widget.resiverUserId.toString());
-    Provider.of<PremiumProvider>(context, listen: false).planDataApi(context, widget.resiverUserId.toString());
-
-
+    Provider.of<PremiumProvider>(context, listen: false)
+        .planDataApi(context, widget.resiverUserId.toString());
 
     _focusNode = FocusNode();
     final fontSize = 24 * (isApple ? 1.2 : 1.0);
@@ -174,16 +112,107 @@ class _ChattingPageState extends State<ChattingPage> {
       fontSize: fontSize,
     );
 
-    chattingProvider.controller = emoji.EmojiTextEditingController(emojiTextStyle: _textStyle);
-    chattingProvider.controllerscrollere = ScrollController();
-
+    if (chattingProvider.controller is! emoji.EmojiTextEditingController) {
+      chattingProvider.controller.dispose();
+      chattingProvider.controller =
+          emoji.EmojiTextEditingController(emojiTextStyle: _textStyle);
+    }
   }
 
   @override
-  void dispose() {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic> && route != _observedRoute) {
+      if (_observedRoute != null) {
+        appRouteObserver.unsubscribe(this);
+      }
+      _observedRoute = route;
+      appRouteObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPushNext() {
     if (ChattingPage.activeChatUserId == widget.resiverUserId.toString()) {
       ChattingPage.activeChatUserId = null;
     }
+    final userId = _currentChatUserId;
+    if (userId != null) {
+      unawaited(
+        chatService.stopListening(
+          userId: userId,
+          otherUserId: widget.resiverUserId,
+        ),
+      );
+    }
+  }
+
+  @override
+  void didPopNext() {
+    ChattingPage.activeChatUserId = widget.resiverUserId.toString();
+    final userId = _currentChatUserId;
+    if (userId != null) {
+      unawaited(_openConversation(userId));
+    }
+  }
+
+  Future<void> _openConversation(String userId) async {
+    _currentChatUserId = userId;
+    try {
+      // Subscribe first so cached/existing messages load immediately even when
+      // offline or on slow connections; sync room metadata non-blockingly.
+      await chatService.getMessageNew(
+        userId: userId,
+        otherUserId: widget.resiverUserId,
+      );
+      unawaited(
+        chatService
+            .createOrGetConversation(
+              userId: userId,
+              otherUserId: widget.resiverUserId,
+              userName: homeProviderName,
+              userPic: homeProviderPic,
+              otherUserName: widget.resiverUseremail,
+              otherUserPic: ChatServices.firstProfileImage(widget.proPic),
+            )
+            .catchError((Object error) {
+          debugPrint('Non-fatal conversation metadata sync error: $error');
+          return '';
+        }),
+      );
+    } catch (error) {
+      debugPrint('Unable to open the conversation: $error');
+      if (mounted) {
+        chatService.reportInitializationError(error);
+      }
+    }
+  }
+
+  String get homeProviderName =>
+      homeProvider.userlocalDataOrNull?.userLogin?.name ?? 'User';
+  String get homeProviderPic => ChatServices.firstProfileImage(
+        homeProvider.userlocalDataOrNull?.userLogin?.otherPic ??
+            homeProvider.userlocalDataOrNull?.userLogin?.profilePic?.toString(),
+      );
+
+  @override
+  void dispose() {
+    appRouteObserver.unsubscribe(this);
+    chattingProvider.cancelVoiceRecording();
+    chattingProvider.stopAllAudio();
+    if (ChattingPage.activeChatUserId == widget.resiverUserId.toString()) {
+      ChattingPage.activeChatUserId = null;
+    }
+    if (_currentChatUserId != null) {
+      unawaited(
+        chatService.stopListening(
+          userId: _currentChatUserId!,
+          otherUserId: widget.resiverUserId,
+        ),
+      );
+    }
+    _focusNode.dispose();
     super.dispose();
   }
 
@@ -211,16 +240,12 @@ class _ChattingPageState extends State<ChattingPage> {
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
-
-  final _utils = emoji.EmojiPickerUtils();
-  late final emoji.EmojiTextEditingController _controller;
   late final FocusNode _focusNode;
   late final TextStyle _textStyle;
   final bool isApple = [TargetPlatform.iOS, TargetPlatform.macOS].contains(foundation.defaultTargetPlatform);
   bool _emojiShowing = false;
 
  int sum1 = 0;
-  final ScrollController _scrollController = ScrollController();
 
   @override
   Widget build(BuildContext context) {
@@ -239,8 +264,10 @@ class _ChattingPageState extends State<ChattingPage> {
       ),
       body: BlocBuilder<HomePageCubit, HomePageStates>(
           builder: (context, state){
-            if(state is HomeCompleteState){
-              return Stack(
+            final blockedUids =
+                chattingProvider.getblockListApi?.blockedUids ?? const <String>{};
+            final isBlocked = blockedUids.contains(widget.resiverUserId.toString());
+            return Stack(
                 alignment: Alignment.center,
                 children: [
                   Column(
@@ -248,10 +275,23 @@ class _ChattingPageState extends State<ChattingPage> {
                       Expanded(
                         child: chattingProvider.buildMessageList(context: context, resiverUserId: widget.resiverUserId.toString()),
                       ),
+                      if (isBlocked)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          color: Theme.of(context).cardColor,
+                          child: Text(
+                            AppLocalizations.of(context)?.translate("You cannot send messages to this user.") ??
+                                "You cannot send messages to this user.",
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        )
+                      else
                       chattingProvider.buildMessageInpurt(
                         resiverUserId: widget.resiverUserId,
                         receiverName: widget.resiverUseremail,
-                        receiverPic: widget.proPic,
+                        receiverPic: ChatServices.firstProfileImage(widget.proPic),
                         context: context,
                         ontap: () {
                         setState(() {
@@ -276,6 +316,12 @@ class _ChattingPageState extends State<ChattingPage> {
                       ),
                         images: "assets/icons/gifticon.svg",
                         ontap1: () {
+                          if (state is! HomeCompleteState) {
+                            Fluttertoast.showToast(
+                              msg: AppLocalizations.of(context)?.translate("Loading gifts...") ?? "Loading gifts...",
+                            );
+                            return;
+                          }
 
 
                           selectedItems.clear();
@@ -322,6 +368,8 @@ class _ChattingPageState extends State<ChattingPage> {
                                                   try {
                                                     Provider.of<ChatServices>(context, listen: false).sendMessage(
                                                       receiverId: widget.resiverUserId.toString(),
+                                                      receiverName: widget.resiverUseremail,
+                                                      receiverPic: ChatServices.firstProfileImage(widget.proPic),
                                                       messeage: "🎁 Sent a gift",
                                                       context: context,
                                                     );
@@ -550,9 +598,6 @@ class _ChattingPageState extends State<ChattingPage> {
                       : const SizedBox(),
                 ],
               );
-            }else{
-              return const SizedBox();
-            }
           }
       ),
     );
@@ -567,6 +612,15 @@ class _ChattingPageState extends State<ChattingPage> {
     required String targetName,
     required String callType,
   }) async {
+    final blockedUids = chattingProvider.getblockListApi?.blockedUids ?? const <String>{};
+    if (blockedUids.contains(targetUid.trim())) {
+      Fluttertoast.showToast(msg: "You cannot call this user.");
+      return;
+    }
+    if (myUid.trim().isEmpty || targetUid.trim().isEmpty || myUid.trim() == targetUid.trim()) {
+      Fluttertoast.showToast(msg: "Unable to start call right now.");
+      return;
+    }
     chattingProvider.updateIsLoading(true);
     try {
       // 1. Check receiver's live presence
@@ -590,27 +644,36 @@ class _ChattingPageState extends State<ChattingPage> {
         print("Presence check error: $e");
       }
 
-      List<String> ids = [myUid, targetUid];
-      ids.sort();
-      final String channelId = ids.join("_");
+      final String channelId = CallSignalHelper.channelIdFor(myUid, targetUid);
 
-      // 2. If receiver is online, proceed to direct Agora call
+      // 2. Always notify the recipient via server-side push (background/mobile/web)
+      unawaited(
+        chattingProvider.dispatchServerPush(
+          context: context,
+          receiverId: targetUid,
+          type: callType == "video" ? "video_call" : "audio_call",
+          title: "Incoming ${callType == "video" ? "Video" : "Audio"} Call",
+          body: "$myName is calling you",
+          channelId: channelId,
+        ),
+      );
+
+      // 3. If receiver is online, proceed to direct Agora call
       if (isReceiverOnline) {
-        // Send call signaling
-        await FirebaseFirestore.instance.collection("user_calls").doc(targetUid).set({
-          "channel": channelId,
-          "callerId": myUid,
-          "callerName": myName,
-          "callerPic": myPic,
-          "callType": callType,
-          "status": "ringing",
-          "timestamp": FieldValue.serverTimestamp(),
-        });
+        await FirebaseFirestore.instance.collection("user_calls").doc(targetUid).set(
+          CallSignalHelper.buildInvitePayload(
+            channelId: channelId,
+            callerId: myUid,
+            callerName: myName,
+            callerPic: myPic,
+            callType: callType,
+          ),
+        );
 
         if (callType == "video") {
           await isvc(channelId, true);
           if (!mounted) return;
-          Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId)));
+          Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId, targetUid: targetUid)));
         } else {
           await isAudio(channelId, null);
           if (!mounted) return;
@@ -619,8 +682,8 @@ class _ChattingPageState extends State<ChattingPage> {
             "receiverId": targetUid,
             "name": targetName,
             "senderName": targetName,
-            "pro_pic": widget.proPic,
-            "propic": widget.proPic,
+            "pro_pic": ChatServices.firstProfileImage(widget.proPic),
+            "propic": ChatServices.firstProfileImage(widget.proPic),
           };
           Navigator.push(context, MaterialPageRoute(builder: (c) => AudioCallingScreen(userData: callUserData, channel: channelId)));
         }
@@ -631,16 +694,17 @@ class _ChattingPageState extends State<ChattingPage> {
       chattingProvider.updateIsLoading(false);
       String whatsappLink = "";
       try {
-        final res = await Dio().post(
-          "${Config.baseUrl}notify_call_whatsapp.php",
+        final res = await Api().sendRequest.post(
+          "${Config.baseUrlApi}/notify_call_whatsapp.php",
           data: {
+            "caller_uid": myUid,
             "target_uid": targetUid,
             "caller_name": myName,
             "call_type": callType,
             "channel_id": channelId,
           },
         );
-        if (res.data != null && res.data["whatsapp_link"] != null) {
+        if (res.data is Map && res.data["Result"] == "true" && res.data["whatsapp_link"] != null) {
           whatsappLink = res.data["whatsapp_link"].toString();
         }
       } catch (e) {
@@ -738,19 +802,19 @@ class _ChattingPageState extends State<ChattingPage> {
                     Navigator.pop(dialogCtx);
                     chattingProvider.updateIsLoading(true);
                     try {
-                      await FirebaseFirestore.instance.collection("user_calls").doc(targetUid).set({
-                        "channel": channelId,
-                        "callerId": myUid,
-                        "callerName": myName,
-                        "callerPic": myPic,
-                        "callType": callType,
-                        "status": "ringing",
-                        "timestamp": FieldValue.serverTimestamp(),
-                      });
+                      await FirebaseFirestore.instance.collection("user_calls").doc(targetUid).set(
+                        CallSignalHelper.buildInvitePayload(
+                          channelId: channelId,
+                          callerId: myUid,
+                          callerName: myName,
+                          callerPic: myPic,
+                          callType: callType,
+                        ),
+                      );
                       if (callType == "video") {
                         await isvc(channelId, true);
                         if (!mounted) return;
-                        Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId)));
+                        Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId, targetUid: targetUid)));
                       } else {
                         await isAudio(channelId, null);
                         if (!mounted) return;
@@ -759,8 +823,8 @@ class _ChattingPageState extends State<ChattingPage> {
                           "receiverId": targetUid,
                           "name": targetName,
                           "senderName": targetName,
-                          "pro_pic": widget.proPic,
-                          "propic": widget.proPic,
+                          "pro_pic": ChatServices.firstProfileImage(widget.proPic),
+                          "propic": ChatServices.firstProfileImage(widget.proPic),
                         };
                         Navigator.push(context, MaterialPageRoute(builder: (c) => AudioCallingScreen(userData: callUserData, channel: channelId)));
                       }
@@ -795,10 +859,12 @@ class _ChattingPageState extends State<ChattingPage> {
       leading: BackButtons(),
       title: BlocBuilder<HomePageCubit, HomePageStates>(
           builder: (context1, state) {
-            if (state is HomeCompleteState) {
-              return Row(
+            final audioVideoEnabled =
+                state is HomeCompleteState ? state.homeData.audioVideo != "0" : true;
+            final avatarUrl = ChatServices.resolveAvatarUrl(proPic, Config.baseUrl);
+            return Row(
                 children: [
-                  proPic == "null"
+                  avatarUrl.isEmpty
                       ? const CircleAvatar(
                       backgroundColor: Colors.transparent,
                       radius: 20,
@@ -808,7 +874,8 @@ class _ChattingPageState extends State<ChattingPage> {
                       : CircleAvatar(
                       radius: 20,
                       backgroundColor: Colors.transparent,
-                      backgroundImage: NetworkImage("${Config.baseUrl}$proPic")
+                      backgroundImage: NetworkImage(avatarUrl),
+                      onBackgroundImageError: (_, __) {},
                   ),
                   const SizedBox(width: 10,),
                   Expanded(
@@ -819,7 +886,7 @@ class _ChattingPageState extends State<ChattingPage> {
 
                         Text(
                           resiverUseremail,
-                          style: Theme.of(context).textTheme.bodyLarge!,
+                          style: Theme.of(context).textTheme.bodyLarge,
                         ),
 
                         const SizedBox(
@@ -864,16 +931,16 @@ class _ChattingPageState extends State<ChattingPage> {
                   const Spacer(flex: 2),
                   InkWell(
                       onTap: () async {
-                        if (state.homeData.audioVideo == "0") {
+                        if (!audioVideoEnabled) {
                           Navigator.pushNamed(context, PremiumScreen.premiumScreenRoute);
                         } else {
                           final homeProv = Provider.of<HomeProvider>(context, listen: false);
-                          String myUid = (homeProv.uid ?? "").toString();
-                          if (myUid.isEmpty && homeProv.userlocalData.userLogin?.id != null) {
-                            myUid = homeProv.userlocalData.userLogin!.id.toString();
-                          }
-                          final myName = homeProv.userlocalData.userLogin?.name ?? 'User';
-                          final myPic = homeProv.userlocalData.userLogin?.otherPic ?? (homeProv.userlocalData.userLogin?.profilePic?.toString() ?? '');
+                          String myUid = (homeProv.uid ?? homeProv.userlocalDataOrNull?.userLogin?.id ?? "").toString();
+                          final myName = homeProv.userlocalDataOrNull?.userLogin?.name ?? 'User';
+                          final myPic = ChatServices.firstProfileImage(
+                            homeProv.userlocalDataOrNull?.userLogin?.otherPic ??
+                                homeProv.userlocalDataOrNull?.userLogin?.profilePic?.toString(),
+                          );
 
                           await _checkPresenceAndCall(
                             context: context,
@@ -890,21 +957,21 @@ class _ChattingPageState extends State<ChattingPage> {
                         "assets/icons/Call.svg",
                         height: 25,
                         width: 25,
-                        colorFilter: ColorFilter.mode(state.homeData.audioVideo == "0" ? Theme.of(context).indicatorColor.withOpacity(0.2)  : Theme.of(context).indicatorColor, BlendMode.srcIn),
+                        colorFilter: ColorFilter.mode(!audioVideoEnabled ? Theme.of(context).indicatorColor.withOpacity(0.2) : Theme.of(context).indicatorColor, BlendMode.srcIn),
                       )),
                   const Spacer(),
                   InkWell(
                       onTap: () async {
-                        if (state.homeData.audioVideo == "0") {
+                        if (!audioVideoEnabled) {
                           Navigator.pushNamed(context, PremiumScreen.premiumScreenRoute);
                         } else {
                           final homeProv = Provider.of<HomeProvider>(context, listen: false);
-                          String myUid = (homeProv.uid ?? "").toString();
-                          if (myUid.isEmpty && homeProv.userlocalData.userLogin?.id != null) {
-                            myUid = homeProv.userlocalData.userLogin!.id.toString();
-                          }
-                          final myName = homeProv.userlocalData.userLogin?.name ?? 'User';
-                          final myPic = homeProv.userlocalData.userLogin?.otherPic ?? (homeProv.userlocalData.userLogin?.profilePic?.toString() ?? '');
+                          String myUid = (homeProv.uid ?? homeProv.userlocalDataOrNull?.userLogin?.id ?? "").toString();
+                          final myName = homeProv.userlocalDataOrNull?.userLogin?.name ?? 'User';
+                          final myPic = ChatServices.firstProfileImage(
+                            homeProv.userlocalDataOrNull?.userLogin?.otherPic ??
+                                homeProv.userlocalDataOrNull?.userLogin?.profilePic?.toString(),
+                          );
 
                           await _checkPresenceAndCall(
                             context: context,
@@ -921,7 +988,7 @@ class _ChattingPageState extends State<ChattingPage> {
                         "assets/icons/Video.svg",
                         height: 25,
                         width: 25,
-                        colorFilter: ColorFilter.mode(state.homeData.audioVideo == "0" ? Theme.of(context).indicatorColor.withOpacity(0.2) : Theme.of(context).indicatorColor, BlendMode.srcIn),
+                        colorFilter: ColorFilter.mode(!audioVideoEnabled ? Theme.of(context).indicatorColor.withOpacity(0.2) : Theme.of(context).indicatorColor, BlendMode.srcIn),
                       )),
                   const Spacer(),
                   PopupMenuButton(
@@ -1030,9 +1097,9 @@ class _ChattingPageState extends State<ChattingPage> {
                                                   child: ElevatedButton(
                                                     onPressed: () {
                                                       // Navigator.pop(context);
-                                                      detailProvider.profileblockApi(context: context, profileblock: widget.resiverUserId).then((value) {
-                                                        print("donedonedonedonedone");
-                                                        Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (context) => const BottomBar()), (route) => false);
+                                                      detailProvider.profileblockApi(context: context, profileblock: widget.resiverUserId).then((blocked) {
+                                                                if (!blocked || !context.mounted) return;
+                                                                Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (context) => const BottomBar()), (route) => false);
                                                       },);
                                                     },
                                                     style: ButtonStyle(elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),backgroundColor: MaterialStatePropertyAll(AppColors.appColor)),
@@ -1131,11 +1198,11 @@ class _ChattingPageState extends State<ChattingPage> {
                                                   children: [
                                                     Expanded(
                                                       child: ElevatedButton(
-                                                        onPressed: () {
-                                                          Navigator.pop(context);
-                                                          detailProvider.profilereportApi(context: context, reportid: widget.resiverUserId, comment: rejectmsg);
-                                                          print(" + + + + + + + + + :----  $rejectmsg");
-                                                        },
+                                                        onPressed: () async {
+                                                                  final reported = await detailProvider.profilereportApi(context: context, reportid: widget.resiverUserId, comment: rejectmsg, navigateHome: false);
+                                                                  if (!reported || !context.mounted) return;
+                                                                  Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (context) => const BottomBar()), (route) => false);
+                                                                },
                                                         style: ButtonStyle(elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),backgroundColor: MaterialStatePropertyAll(AppColors.appColor)),
                                                         child: Text(AppLocalizations.of(context)?.translate("Continue") ?? "Continue",style: TextStyle(color: Colors.white)),
                                                       ),
@@ -1179,9 +1246,6 @@ class _ChattingPageState extends State<ChattingPage> {
                   ),
                 ],
               );
-            } else {
-              return const SizedBox();
-            }
           }),
     );
   }
@@ -1267,8 +1331,19 @@ Future isAudio(channel, isvc) async {
   await _firebaseStorage.collection("chat_rooms").doc(channel).collection("isVcAvailable").doc(channel).set({"Audio": isvc});
 }
 
-Future<dynamic> isUserLogOut(String uid) async {
-  CollectionReference collectionReference =
-  FirebaseFirestore.instance.collection('datingUser');
-  collectionReference.doc(uid).update({"token": ""});
+Future<void> isUserLogOut(String? uid) async {
+  final cleanUid = (uid ?? '').trim();
+  if (cleanUid.isEmpty) return;
+  try {
+    await FirebaseFirestore.instance
+        .collection('datingUser')
+        .doc(cleanUid)
+        .set({
+      "token": "",
+      "isOnline": false,
+      "lastActive": FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true)).timeout(const Duration(seconds: 4));
+  } catch (e) {
+    debugPrint('Non-fatal Firestore logout presence update error: $e');
+  }
 }

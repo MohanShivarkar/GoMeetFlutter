@@ -8,6 +8,7 @@ import 'package:dating/Logic/cubits/litedark/lite_dark_cubit.dart';
 import 'package:dating/Logic/cubits/litedark/lite_dark_state.dart';
 import 'package:dating/Logic/cubits/premium_cubit/premium_bloc.dart';
 import 'package:dating/core/routes.dart';
+import 'package:dating/core/app_route_observer.dart';
 import 'package:dating/firebase_options.dart';
 import 'package:dating/language/localization/app_localization_setup.dart';
 import 'package:dating/presentation/firebase/auth_firebase.dart';
@@ -27,17 +28,20 @@ import 'package:dating/presentation/screens/splash_bording/onBordingProvider/onb
 import 'package:dating/wallete_code/wallet_provider.dart';
 import 'package:dating/by_coin_screen/coin_provider.dart';
 import 'package:dating/data/localdatabase.dart';
+import 'package:dating/features/shell/screens/not_found_screen.dart';
 import 'package:dating/features/shell/widgets/offline_banner.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:provider/provider.dart';
 
-// Mobile-only imports — no-ops on web via conditional import stubs
+// Push notifications manager (Web + Android + iOS) & legacy OneSignal init
 import 'package:dating/core/push_notification_function.dart';
+import 'package:dating/core/push_notification_manager.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -53,13 +57,16 @@ Future<void> main() async {
 
   if (kIsWeb) {
     await FirebaseAuth.instance.setPersistence(Persistence.LOCAL);
+  } else {
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   }
 
   runApp(
     const LoveCloudApp(),
   );
 
-  // Push notifications — guarded inside initPlatformState (if kIsWeb → return)
+  // Initialize unified Web + Mobile push notifications & OneSignal mobile fallback
+  await PushNotificationManager.instance.initialize();
   await initPlatformState();
 }
 
@@ -107,8 +114,12 @@ class LoveCloudApp extends StatelessWidget {
                 child: MaterialApp(
                   debugShowCheckedModeBanner: false,
                   navigatorKey: navigatorKey,
+                  navigatorObservers: [appRouteObserver],
                   home: const CorePwaHomeScreen(),
                   onGenerateRoute: Routes.onGenerateRoute,
+                  onUnknownRoute: (_) => MaterialPageRoute(
+                    builder: (_) => const NotFoundScreen(),
+                  ),
                   theme: theme.themeData,
                   supportedLocales: AppLocalizationSetup.supportedLanguage,
                   localizationsDelegates: AppLocalizationSetup.localizationsDelegates,

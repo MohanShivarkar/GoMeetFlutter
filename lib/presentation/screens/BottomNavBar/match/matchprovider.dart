@@ -1,5 +1,5 @@
 import 'package:dating/Logic/cubits/match_cubit/match_cubit.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 bool errorloader = false;
@@ -14,42 +14,35 @@ class MatchProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  matchInit(context) {
+  Future<void> matchInit(BuildContext context) async {
+    await _loadProfiles(context, showLoading: true);
+  }
+
+  Future<void> callAllApi(BuildContext context) async {
+    await _loadProfiles(context, showLoading: false);
+  }
+
+  Future<void> _loadProfiles(
+    BuildContext context, {
+    required bool showLoading,
+  }) async {
     MatchCubit matchCubit = BlocProvider.of<MatchCubit>(context, listen: false);
-    matchCubit.loadingState();
-    matchCubit.newMatchApi(context).then((newMatchApi) {
-      matchCubit.favouriteApi(context).then((favoriteApi) {
-        print("6767676767676767 matchInit");
-        matchCubit.passedApi(context).then((passedApi) {
-          print("909090909090909090 matchInit");
-          matchCubit.likeMeApi(context).then((likeApi) {
-            matchCubit.completeState(passedApi, likeApi, newMatchApi, favoriteApi);
-            notifyListeners();
-          });
-        });
-      });
-    });
+    if (showLoading) {
+      matchCubit.loadingState();
+    }
+    errorloader = true;
+    notifyListeners();
+    try {
+      final newMatches = await matchCubit.newMatchApi(context);
+      final favorites = await matchCubit.favouriteApi(context);
+      final passed = await matchCubit.passedApi(context);
+      final incomingLikes = await matchCubit.likeMeApi(context);
+      matchCubit.completeState(passed, incomingLikes, newMatches, favorites);
+    } catch (error) {
+      matchCubit.errorState(error);
+    } finally {
+      errorloader = false;
+      notifyListeners();
+    }
   }
-
-  callAllApi(context){
-      MatchCubit matchCubit = BlocProvider.of<MatchCubit>(context, listen: false);
-      errorloader = true;
-      matchCubit.newMatchApi(context).then((newMatchApi) {
-        print("datadataydatafgfcvhjsvhgsv${errorloader}");
-        matchCubit.favouriteApi(context).then((favoriteApi) {
-          print("6767676767676767 callAllApi${errorloader}");
-          matchCubit.passedApi(context).then((passedApi) {
-            print("909090909090909090 callAllApi${errorloader}");
-            errorloader = false;
-            print("errrrrrrrrrrrrrrrrrrrrrrrrrrrr ${errorloader}");
-            matchCubit.likeMeApi(context).then((likeApi) {
-              matchCubit.completeState(passedApi, likeApi, newMatchApi, favoriteApi);
-              notifyListeners();
-            });
-          });
-        });
-      });
-  }
-
-
 }

@@ -6,6 +6,7 @@ import 'package:dating/core/config.dart';
 import 'package:dating/data/models/detailsmodel.dart';
 import 'package:dating/presentation/firebase/chat_page.dart';
 import 'package:dating/presentation/screens/other/profileAbout/detailprovider.dart';
+import 'package:dating/presentation/widgets/profile_match_card.dart';
 import 'package:dating/presentation/widgets/sizeboxx.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -24,6 +25,8 @@ import '../../BottomNavBar/bottombar.dart';
 import '../../BottomNavBar/homeProvider/homeprovier.dart';
 import '../../BottomNavBar/home_screen.dart';
 import '../../BottomNavBar/mapscreen.dart';
+import '../likeMatch/like_match.dart';
+import '../likeMatch/likematch_provider.dart';
 import '../premium/premium.dart';
 
 enum SampleItem2 { itemOne, itemTwo, itemThree, itemfour }
@@ -59,6 +62,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
   var selectedRadioTile;
   String rejectmsg = "";
+  bool _isSavingProfileAction = false;
 
   List cancelList = [
     {"id": 1, "title": "Harassment"},
@@ -76,14 +80,96 @@ class _DetailScreenState extends State<DetailScreen> {
   ];
 
   late HomeProvider homeProvider;
-  fun(){
-    Future.delayed(const Duration(milliseconds: 500),() {
-      updateMarker(context: context,profileuimage: "assets/icons/Pin.png",id: homeProvider.mapModel.profilelist![0].profileId,lat1: double.parse(homeProvider.mapModel.profilelist![0].profileLat.toString()),long1: double.parse(homeProvider.mapModel.profilelist![0].profileLongs.toString()),title: homeProvider.mapModel.profilelist![0].profileName,subTitle: homeProvider.mapModel.profilelist![0].profileBio);
-    },);
-    Navigator.pop(context);
-    setState(() {
+  Future<void> _refreshMapAfterAction() async {
+    if (!homeProvider.hasLocation) {
+      return;
+    }
 
-    });
+    await homeProvider.loadDataFrorMap(context);
+    if (!mounted || !homeProvider.mapModelLoaded) {
+      return;
+    }
+    final profiles = homeProvider.mapModel.profilelist;
+    if (profiles == null || profiles.isEmpty) {
+      return;
+    }
+    final profile = profiles.first;
+    final latitude = double.tryParse(profile.profileLat ?? '');
+    final longitude = double.tryParse(profile.profileLongs ?? '');
+    if (latitude == null || longitude == null) {
+      return;
+    }
+    await updateMarker(
+      context: context,
+      profileuimage: "assets/icons/Pin.png",
+      id: profile.profileId,
+      lat1: latitude,
+      long1: longitude,
+      title: profile.profileName,
+      subTitle: profile.profileBio,
+    );
+  }
+
+  Future<void> _saveProfileAction(String action) async {
+    if (_isSavingProfileAction) {
+      return;
+    }
+    final profile = detailProvider.detailModel.profileinfo;
+    final uid = (homeProvider.uid ?? '').toString();
+    if (profile == null || (profile.profileId ?? '').isEmpty || uid.isEmpty) {
+      Fluttertoast.showToast(msg: 'This profile is no longer available.');
+      return;
+    }
+
+    _isSavingProfileAction = true;
+    try {
+      final result = await BlocProvider.of<MatchCubit>(context, listen: false)
+          .profileLikeDislikeApi(
+        uid: uid,
+        proId: profile.profileId!,
+        action: action,
+      );
+      if (!mounted) {
+        return;
+      }
+      if (!result.success) {
+        Fluttertoast.showToast(
+          msg: result.message.isEmpty ? 'Unable to save your action.' : result.message,
+        );
+        return;
+      }
+
+      try {
+        await BlocProvider.of<HomePageCubit>(context, listen: false).getHomeData(
+          uid: uid,
+          lat: homeProvider.lat?.toString() ?? '',
+          long: homeProvider.long?.toString() ?? '',
+          context: context,
+        );
+        await _refreshMapAfterAction();
+      } catch (_) {
+        Fluttertoast.showToast(msg: 'Action saved, but profiles could not refresh.');
+      }
+
+      if (!mounted) {
+        return;
+      }
+      final showMatch = action == 'LIKE' && result.matchCreated;
+      if (showMatch) {
+        final likeMatchProvider =
+            Provider.of<LikeMatchProvider>(context, listen: false);
+        likeMatchProvider.updateList([profile]);
+        likeMatchProvider.updateIsHome(false);
+      }
+
+      final navigator = Navigator.of(context);
+      navigator.pop();
+      if (showMatch) {
+        await navigator.pushNamed(LikeMatchScreen.likeMatchScreenRoute);
+      }
+    } finally {
+      _isSavingProfileAction = false;
+    }
   }
 
   @override
@@ -112,21 +198,10 @@ class _DetailScreenState extends State<DetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
 
-                        (detailProvider.status == "1") ? Row(
+                        (detailProvider.status == "1" || detailProvider.status == "2") ? Row(
                           children: [
                             InkWell(
-                              onTap: () {
-
-                                BlocProvider.of<MatchCubit>(context).profileLikeDislikeApi(
-                                    uid: Provider.of<HomeProvider>(context, listen: false).uid,
-                                    proId: detailProvider.detailModel.profileinfo!.profileId.toString(),
-                                    action: AppLocalizations.of(context)?.translate("UNLIKE") ?? "UNLIKE").then((value) {
-
-                                  BlocProvider.of<HomePageCubit>(context).getHomeData(uid: homeProvider.uid, lat: homeProvider.lat.toString(), long: homeProvider.long.toString(),context: context);
-                                  homeProvider.loadDataFrorMap(context);
-                                  fun();
-                                });
-                              },
+                              onTap: () => _saveProfileAction('UNLIKE'),
                               child: Container(height: 55,width: 55,decoration: const BoxDecoration(
                                   shape: BoxShape.circle,
                                   color:  Colors.white
@@ -173,21 +248,12 @@ class _DetailScreenState extends State<DetailScreen> {
                           ],
                         ) : const SizedBox(),
 
-                        (detailProvider.status != "3" && detailProvider.status != "2") ? Row(
+                        (detailProvider.status != "3") ? Row(
                           children: [
                             state.homeData.planId == "0" ? const SizedBox() :
                             const SizBoxW(size: 0.05),
                             InkWell(
-                              onTap: () {
-                                BlocProvider.of<MatchCubit>(context).profileLikeDislikeApi(
-                                    uid: Provider.of<HomeProvider>(context, listen: false).uid,
-                                    proId: detailProvider.detailModel.profileinfo!.profileId.toString(),
-                                    action: AppLocalizations.of(context)?.translate("LIKE") ?? "LIKE").then((value) {
-                                  BlocProvider.of<HomePageCubit>(context).getHomeData(uid: homeProvider.uid, lat: homeProvider.lat.toString(), long: homeProvider.long.toString(),context: context);
-                                  homeProvider.loadDataFrorMap(context);
-                                  fun();
-                                });
-                              },
+                              onTap: () => _saveProfileAction('LIKE'),
                               child: Container(height: 55,width: 55,decoration: const BoxDecoration(
                                   shape: BoxShape.circle,
                                   color:  Colors.red
@@ -490,10 +556,13 @@ class _DetailScreenState extends State<DetailScreen> {
                             ),
                             child: BackdropFilter(
                               filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                              child: RichText(text: TextSpan(children: [
-                                TextSpan(text: "${detailProvider.detailModel.profileinfo!.profileDistance} ",style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Colors.white),),
-                                TextSpan(text: AppLocalizations.of(context)?.translate("Away") ?? "Away",style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Colors.white),),
-                              ])),
+                              child: Text(
+                                ProfileMatchCard.formatDistanceLabel(
+                                  (detailProvider.detailModel.profileinfo?.profileDistance ?? '').toString(),
+                                  awayWord: AppLocalizations.of(context)?.translate("Away") ?? "Away",
+                                ),
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white),
+                              ),
                             ),
                           ),
                         ),
@@ -596,8 +665,8 @@ class _DetailScreenState extends State<DetailScreen> {
                                                           child: ElevatedButton(
                                                             onPressed: () {
                                                               // Navigator.pop(context);
-                                                              detailProvider.profileblockApi(context: context, profileblock: "${detailProvider.detailModel.profileinfo!.profileId}").then((value) {
-                                                                print("donedonedonedonedone");
+                                                              detailProvider.profileblockApi(context: context, profileblock: "${detailProvider.detailModel.profileinfo!.profileId}").then((blocked) {
+                                                                if (!blocked || !context.mounted) return;
                                                                 Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (context) => const BottomBar()), (route) => false);
                                                               },);
                                                             },
@@ -698,10 +767,10 @@ class _DetailScreenState extends State<DetailScreen> {
                                                           children: [
                                                             Expanded(
                                                               child: ElevatedButton(
-                                                                onPressed: () {
-                                                                  Navigator.pop(context);
-                                                                  detailProvider.profilereportApi(context: context, reportid: "${detailProvider.detailModel.profileinfo!.profileId}", comment: rejectmsg);
-                                                                  print(" + + + + + + + + + :----  $rejectmsg");
+                                                                onPressed: () async {
+                                                                  final reported = await detailProvider.profilereportApi(context: context, reportid: "${detailProvider.detailModel.profileinfo!.profileId}", comment: rejectmsg, navigateHome: false);
+                                                                  if (!reported || !context.mounted) return;
+                                                                  Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (context) => const BottomBar()), (route) => false);
                                                                 },
                                                                 style: ButtonStyle(elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),backgroundColor: MaterialStatePropertyAll(AppColors.appColor)),
                                                                 child: Text(AppLocalizations.of(context)?.translate("Continue") ?? "Continue",style: TextStyle(color: Colors.white)),

@@ -1,41 +1,50 @@
 <?php
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-require dirname( dirname(__FILE__) ).'/inc/Gomeet.php';
-header('Content-type: text/json');
-$data = json_decode(file_get_contents('php://input'), true);
+require dirname(__DIR__) . '/inc/Connection.php';
+require_once dirname(__DIR__) . '/inc/UserAuth.php';
 
-$mobile = $data['mobile'];
-$password = $data['password'];
-$ccode = $data['ccode'];
-if ($mobile =='' or $password =='' or $ccode =='')
-{
-$returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went wrong  try again !");
-}
-else 
-{
-    
-    $mobile = strip_tags(mysqli_real_escape_string($dating,$mobile));
-    $password = strip_tags(mysqli_real_escape_string($dating,$password));
-	$ccode = strip_tags(mysqli_real_escape_string($dating,$ccode));
-    
-    $counter = $dating->query("select * from tbl_user where mobile='".$mobile."' and ccode='".$ccode."'");
-    
-   
-    
-    if($counter->num_rows != 0)
-    {
-  $table="tbl_user";
-  $field = array('password'=>$password);
-  $where = "where mobile='".$mobile."' and ccode='".$ccode."'";
-$h = new Gomeet($dating);
-	  $check = $h->datingupdateData_Api($field,$table,$where);
-	  
-     $returnArr = array("ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Password Changed Successfully!!!!!");    
-    }
-    else
-    {
-     $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"mobile Not Matched!!!!");  
-    }
-}
+header('Content-Type: application/json; charset=utf-8');
 
-echo json_encode($returnArr);
+try {
+    $data = lc_request_json();
+    $mobile = isset($data['mobile']) ? trim(strip_tags((string)$data['mobile'])) : '';
+    $password = isset($data['password']) ? strip_tags((string)$data['password']) : '';
+    $ccode = lc_normalize_ccode(isset($data['ccode']) ? (string)$data['ccode'] : '');
+
+    if ($mobile === '' || $password === '' || $ccode === '') {
+        lc_json_response(400, false, 'Something Went wrong  try again !');
+    }
+
+    if (strlen($password) < LC_MIN_PASSWORD_LEN) {
+        lc_json_response(422, false, 'Password must be at least 6 characters.');
+    }
+
+    $user = lc_row(
+        $dating,
+        'SELECT id, status FROM tbl_user WHERE mobile = ? AND ccode = ? LIMIT 1',
+        'ss',
+        array($mobile, $ccode)
+    );
+
+    if (!$user) {
+        lc_json_response(404, false, 'mobile Not Matched!!!!');
+    }
+
+    if ((int)$user['status'] !== 1) {
+        lc_json_response(403, false, 'This account is unavailable.');
+    }
+
+    $stmt = lc_statement(
+        $dating,
+        'UPDATE tbl_user SET password = ? WHERE id = ? AND status = 1',
+        'si',
+        array($password, (int)$user['id'])
+    );
+    $stmt->close();
+
+    // Revoke all existing sessions so stolen tokens cannot survive a password reset.
+    lc_revoke_all_user_sessions($dating, (int)$user['id']);
+
+    lc_json_response(200, true, 'Password Changed Successfully!!!!!');
+} catch (Throwable $exception) {
+    lc_json_response(500, false, 'Unable to update password right now. Please try again.');
+}

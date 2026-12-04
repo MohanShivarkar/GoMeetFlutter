@@ -1,9 +1,12 @@
+import 'package:dating/presentation/firebase/call_deeplink_screen.dart';
+import 'package:dating/presentation/firebase/call_signal_helper.dart';
 import 'package:dating/presentation/screens/BottomNavBar/bottombar.dart';
 import 'package:dating/presentation/screens/BottomNavBar/home_screen.dart';
 import 'package:dating/presentation/screens/BottomNavBar/notification_page.dart';
 import 'package:dating/presentation/screens/pwa/core_pwa_home_screen.dart';
 import 'package:dating/presentation/screens/other/editProfile/editprofile.dart';
 import 'package:dating/presentation/screens/other/likeMatch/like_match.dart';
+import 'package:dating/presentation/screens/other/premium/plandetials.dart';
 import 'package:dating/presentation/screens/other/premium/premium.dart';
 import 'package:dating/presentation/screens/other/profileAbout/detailscreen.dart';
 import 'package:dating/presentation/screens/splash_bording/auth_screen.dart';
@@ -12,16 +15,25 @@ import 'package:dating/presentation/screens/auth/login_screen.dart';
 import 'package:dating/presentation/screens/splash_bording/onbording_screens.dart';
 import 'package:dating/presentation/screens/splash_bording/recover_email.dart';
 import 'package:dating/presentation/screens/splash_bording/splash_screen.dart';
+import 'package:dating/presentation/screens/other/profileScreen/faqpage.dart';
 import 'package:dating/presentation/screens/other/profileScreen/profile_page.dart';
 import 'package:flutter/cupertino.dart';
 
 class Routes {
   static Route? onGenerateRoute(RouteSettings settings) {
+    if (CallSignalHelper.isCallDeepLink(settings.name)) {
+      return CupertinoPageRoute(
+        settings: settings,
+        builder: (context) => CallDeepLinkScreen(
+          callTypeHint: CallSignalHelper.parseCallDeepLinkType(settings.name),
+        ),
+      );
+    }
     switch (settings.name) {
       case ProfilePage.profilePageRoute:
         return CupertinoPageRoute(builder: (context) => const ProfilePage());
       case SplashScreen.splashScreenRoute:
-        return CupertinoPageRoute(builder: (context) => const HomeScreen());
+        return CupertinoPageRoute(builder: (context) => const CorePwaHomeScreen());
         case OnBoardingScreen.onBoardingScreenRoute:
         return CupertinoPageRoute(builder: (context) => const OnBoardingScreen());
 
@@ -55,11 +67,17 @@ class Routes {
       case PremiumScreen.premiumScreenRoute:
         return CupertinoPageRoute(builder: (context) => const PremiumScreen());
 
+      case PlanDetils.planRoutes:
+        return CupertinoPageRoute(builder: (context) => const PlanDetils());
+
       case DetailScreen.detailScreenRoute:
         return CupertinoPageRoute(builder: (context) => const DetailScreen());
 
       case LikeMatchScreen.likeMatchScreenRoute:
         return CupertinoPageRoute(builder: (context) => const LikeMatchScreen());
+
+      case FaqPage.faqRoute:
+        return CupertinoPageRoute(builder: (context) => const FaqPage());
 
       default:
         return null;

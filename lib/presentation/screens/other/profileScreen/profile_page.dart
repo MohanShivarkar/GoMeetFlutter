@@ -7,16 +7,17 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:camera/camera.dart';
 import 'package:dating/Logic/cubits/Home_cubit/home_cubit.dart';
+import 'package:dating/Logic/cubits/auth_cubit/auth_cubit.dart';
 import 'package:dating/Logic/cubits/language_cubit/language_bloc.dart';
 import 'package:dating/Logic/cubits/litedark/lite_dark_cubit.dart';
 import 'package:dating/core/ui.dart';
-import 'package:dating/presentation/screens/Splash_Bording/auth_screen.dart';
 import 'package:dating/presentation/screens/other/editProfile/editprofile.dart';
 import 'package:dating/presentation/screens/other/premium/plandetials.dart';
 import 'package:dating/presentation/screens/other/premium/premium.dart';
 import 'package:dating/presentation/screens/other/profileScreen/faqpage.dart';
 import 'package:dating/presentation/screens/other/profileScreen/pagelist.dart';
 import 'package:dating/presentation/screens/other/profileScreen/profile_privacy.dart';
+import 'package:dating/platform/camera/profile_photo_validator.dart';
 import 'package:dating/presentation/screens/other/profileScreen/profile_provider.dart';
 import 'package:dating/presentation/screens/splash_bording/onBordingProvider/onbording_provider.dart';
 import 'package:dating/presentation/widgets/sizeboxx.dart';
@@ -39,7 +40,6 @@ import '../../../../by_coin_screen/refer_and_earn_screen.dart';
 import '../../../../core/config.dart';
 import '../../../../core/google_ads.dart';
 import '../../../../core/app_download_helper.dart';
-import '../../../../data/localdatabase.dart';
 import '../../../../language/localization/app_localization.dart';
 import '../../../../wallete_code/wallet_provider.dart';
 import '../../../firebase/chat_page.dart';
@@ -86,21 +86,9 @@ class _ProfilePageState extends State<ProfilePage> {
     homeProvider = Provider.of<HomeProvider>(context,listen: false);
     BlocProvider.of<OnbordingCubit>(context).smstypeapi(context);
     profileProvider.faqApi(context);
-
     profileProvider.pageListApi(context);
     profileProvider.getPackage();
     walleteProvider.walletreportApi(context: context);
-    getTheme().then((value) {
-      setState(() {
-        if(value == "dark"){
-          profileProvider.isDartMode = true;
-        }else{
-          profileProvider.isDartMode = false;
-        }
-      });
-    });
-    getdata();
-    fun();
   }
 
 
@@ -158,7 +146,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                       onPressed: () async {
                         Navigator.pop(context);
-                        await _pickAndUploadProfilePic(kIsWeb ? ImageSource.gallery : ImageSource.camera);
+                        await _pickAndUploadProfilePic(ImageSource.camera);
                       },
                       icon: const Icon(Icons.camera_alt),
                       label: Text(AppLocalizations.of(context)?.translate("Camera") ?? "Camera"),
@@ -174,29 +162,47 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _pickAndUploadProfilePic(ImageSource source) async {
+    final previousFile = selectImageprofile;
+    final previousBytes = selectImageprofileBytes;
     try {
-      final picked = await picker.pickImage(source: source);
-      if (picked != null) {
-        setState(() {
-          profileloader = true;
-          selectImageprofile = picked;
-        });
-        final bytes = await picked.readAsBytes();
-        setState(() {
-          selectImageprofileBytes = Uint8List.fromList(bytes);
-        });
-        final base64Str = base64Encode(bytes);
-        await profileProvider.profilepicApi(context: context, img: base64Str);
-        setState(() {
-          profileloader = false;
-        });
-        Fluttertoast.showToast(msg: "Profile photo updated successfully!");
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+        preferredCameraDevice: CameraDevice.front,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final validationError = ProfilePhotoValidator.validateBytes(bytes);
+      if (validationError != null) {
+        Fluttertoast.showToast(msg: validationError);
+        return;
       }
-    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        profileloader = true;
+        selectImageprofile = picked;
+        selectImageprofileBytes = Uint8List.fromList(bytes);
+      });
+      final base64Str = base64Encode(bytes);
+      final uploaded = await profileProvider.profilepicApi(context: context, img: base64Str);
+      if (!mounted) return;
       setState(() {
         profileloader = false;
+        if (!uploaded) {
+          selectImageprofile = previousFile;
+          selectImageprofileBytes = previousBytes;
+        }
       });
-      Fluttertoast.showToast(msg: "Error: $e");
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        profileloader = false;
+        selectImageprofile = previousFile;
+        selectImageprofileBytes = previousBytes;
+      });
+      Fluttertoast.showToast(msg: "Unable to upload photo. Please try again.");
     }
   }
 
@@ -236,49 +242,104 @@ class _ProfilePageState extends State<ProfilePage> {
     });
   }
 
-  int value = 0;
+  void _showLanguageSheet(BuildContext context) {
+    final languageCubit = BlocProvider.of<LanguageCubit>(context, listen: false);
+    final options = LanguageCubit.supportedOptions;
+    final selectedIdx = languageCubit.selectedIndex;
 
-  List languageimage = [
-    'assets/icons/L-English.png',
-    'assets/icons/L-Spanish.png',
-    'assets/icons/L-Arabic.png',
-    'assets/icons/L-Hindi-Gujarati.png',
-    'assets/icons/L-Portuguese.png',
-    'assets/icons/L-Afrikaans.png',
-    'assets/icons/L-Bengali.png',
-    'assets/icons/L-German.png',
-    'assets/icons/L-Indonesian.png',
-  ];
-
-  List languagetext = [
-    'English',
-    'Spanish',
-    'Arabic',
-    'Hindi',
-    'Gujarati',
-    'Portuguese',
-    'Afrikaans',
-    'Bengali',
-    'German',
-    'Indonesian',
-  ];
-
-
-  fun() async {
-    for(int a= 0 ;a<languagetext.length;a++){
-      if(languagetext[a].toString().compareTo(Get.locale.toString()) == 0){
-        setState(() {
-          value = a;
-        });
-      }else{
-      }
-    }
-  }
-
-
-  getdata() async {
-    SharedPreferences preferences = await SharedPreferences.getInstance();
-    value = preferences.getInt("valuelangauge") ?? 0;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetContext).size.height * 0.72,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppLocalizations.of(sheetContext)?.translate("Language") ?? "Language",
+                    style: Theme.of(sheetContext).textTheme.headlineSmall?.copyWith(fontSize: 18),
+                  ),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: options.length,
+                      itemBuilder: (itemContext, index) {
+                        final option = options[index];
+                        final isSelected = selectedIdx == index;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () async {
+                            await languageCubit.selectByIndex(index);
+                            if (sheetContext.mounted) {
+                              Navigator.pop(sheetContext);
+                            }
+                          },
+                          child: Container(
+                            height: 58,
+                            margin: const EdgeInsets.symmetric(vertical: 5),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: isSelected
+                                    ? AppColors.appColor
+                                    : (Theme.of(itemContext).dividerTheme.color ??
+                                        Theme.of(itemContext).dividerColor),
+                              ),
+                              color: Theme.of(itemContext).cardColor,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                Image.asset(
+                                  option.flagAsset,
+                                  height: 28,
+                                  width: 28,
+                                  errorBuilder: (_, __, ___) =>
+                                      const Icon(Icons.language, size: 24),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Text(
+                                    option.label,
+                                    style: Theme.of(itemContext)
+                                        .textTheme
+                                        .bodyLarge
+                                        ?.copyWith(fontSize: 14),
+                                  ),
+                                ),
+                                Icon(
+                                  isSelected
+                                      ? Icons.check_circle
+                                      : Icons.radio_button_unchecked,
+                                  color: isSelected ? AppColors.appColor : Colors.grey,
+                                  size: 22,
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   bool profileloader = false;
@@ -611,15 +672,14 @@ class _ProfilePageState extends State<ProfilePage> {
                               physics: const NeverScrollableScrollPhysics(),
                               shrinkWrap: true,
                               itemBuilder: (c, i) {
-                                return i == 6 ? profileProvider.isLoading ?  ListView.builder(
+                                return i == 6 ? profileProvider.legalPages.isNotEmpty ?  ListView.builder(
                                     physics: const NeverScrollableScrollPhysics(),
                                     shrinkWrap: true,
                                     itemBuilder: (context, index) {
+                                      final legalPage = profileProvider.legalPages[index];
                                       return ListTile(
                                         onTap: () {
-
-                                          Navigator.push(context, MaterialPageRoute(builder: (context) => Loream(title: profileProvider.privacyPolicy.pagelist![index].title.toString(), discription: profileProvider.privacyPolicy.pagelist![index].description.toString()),));
-
+                                          Navigator.push(context, MaterialPageRoute(builder: (context) => Loream(title: (legalPage.title ?? '').toString(), discription: (legalPage.description ?? '').toString()),));
                                         },
                                         dense: true,
                                         contentPadding: EdgeInsets.zero,
@@ -628,18 +688,16 @@ class _ProfilePageState extends State<ProfilePage> {
                                           width: 30,
                                           child: Center(
                                             child: SvgPicture.asset("assets/icons/clipboard-text.svg",colorFilter: ColorFilter.mode(Theme.of(context).indicatorColor, BlendMode.srcIn),
-                                              // height: 25,
-                                              // width: 25,
                                             ),
                                           ),
                                         ),
                                         title: Text(
-                                          profileProvider.privacyPolicy.pagelist![index].title.toString(),
-                                          style: Theme.of(context).textTheme.bodyMedium!,
+                                          (legalPage.title ?? '').toString(),
+                                          style: Theme.of(context).textTheme.bodyMedium,
                                         ),
                                         trailing:  SvgPicture.asset("assets/icons/Arrow - Right 2.svg",colorFilter: ColorFilter.mode(Theme.of(context).indicatorColor, BlendMode.srcIn),),
                                       );
-                                    }  ,itemCount: profileProvider.privacyPolicy.pagelist!.length) : const SizedBox() :
+                                    }  ,itemCount: profileProvider.legalPages.length) : const SizedBox() :
 
 
 
@@ -671,134 +729,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                       });
                                     }
                                     else if(i == 9){
-
-                                      showModalBottomSheet(
-                                        context: context,
-                                        isScrollControlled: true,
-                                        builder: (context) {
-                                        return Container(
-                                          height: 610,
-                                          decoration:  BoxDecoration(
-                                            color: Theme.of(context).scaffoldBackgroundColor,
-                                            borderRadius: const BorderRadius.only(topRight: Radius.circular(15),topLeft: Radius.circular(15)),
-                                          ),
-                                          child:  Padding(
-                                            padding: const EdgeInsets.only(left: 15,right: 15,top: 10),
-                                            child: SingleChildScrollView(
-                                              scrollDirection: Axis.vertical,
-                                              child: Column(
-                                                mainAxisAlignment: MainAxisAlignment.center,
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: <Widget>[
-                                                  ListView.builder(
-                                                    shrinkWrap: true,
-                                                    scrollDirection: Axis.vertical,
-                                                    physics: const NeverScrollableScrollPhysics(),
-                                                    itemCount: 8,
-                                                    itemBuilder: (context, index) {
-                                                      return GestureDetector(
-                                                        onTap: () async{
-
-                                                          SharedPreferences preferences = await SharedPreferences.getInstance();
-
-                                                          setState(()  {
-                                                            value = index;
-                                                            preferences.setInt("valuelangauge", value);
-                                                          });
-
-
-
-                                                          switch (index) {
-                                                            case 0:
-                                                              BlocProvider.of<LanguageCubit>(context).toEnglish();
-                                                              Navigator.pop(context);
-                                                              break;
-                                                            case 1:
-                                                              BlocProvider.of<LanguageCubit>(context).toSpanish();
-                                                              Navigator.pop(context);
-                                                              break;
-                                                            case 2:
-                                                              BlocProvider.of<LanguageCubit>(context).toArabic();
-                                                              Navigator.pop(context);
-                                                              break;
-                                                            case 3:
-                                                              BlocProvider.of<LanguageCubit>(context).toHindi();
-                                                              Navigator.pop(context);
-                                                              break;
-                                                            case 4:
-                                                              BlocProvider.of<LanguageCubit>(context).toGujarati();
-                                                              Navigator.pop(context);
-                                                              break;
-                                                            case 5:
-                                                              BlocProvider.of<LanguageCubit>(context).toAfrikaans();
-                                                              Navigator.pop(context);
-                                                              break;
-                                                            case 6:
-                                                              BlocProvider.of<LanguageCubit>(context).toBengali();
-                                                              Navigator.pop(context);
-                                                              break;
-                                                            case 7:
-                                                              BlocProvider.of<LanguageCubit>(context).toIndonesian();
-                                                              Navigator.pop(context);
-                                                              break;
-                                                          }
-                                                        },
-                                                        child: Container(
-                                                          height: 60,
-                                                          width: MediaQuery.of(context).size.width,
-                                                          margin: const EdgeInsets.symmetric(vertical: 7),
-                                                          decoration: BoxDecoration(
-                                                              border: Border.all(color: value == index ? AppColors.appColor : Colors.transparent,),
-                                                              color:  Theme.of(context).scaffoldBackgroundColor,
-                                                              borderRadius: BorderRadius.circular(10)),
-                                                          child: Column(
-                                                              mainAxisAlignment: MainAxisAlignment.center,
-                                                              children: [
-                                                                Row(
-                                                                  children: [
-                                                                    Container(
-                                                                      height: 45,
-                                                                      width: 60,
-                                                                      margin: const EdgeInsets.symmetric(
-                                                                          horizontal: 10),
-                                                                      decoration: BoxDecoration(
-                                                                        color: Colors.transparent,
-                                                                        borderRadius: BorderRadius.circular(100),
-                                                                      ),
-                                                                      child: Center(
-                                                                        child: Container(
-                                                                          height: 32,
-                                                                          width: 32,
-                                                                          decoration: BoxDecoration(image: DecorationImage(image: AssetImage(languageimage[index]),)),
-                                                                        ),
-                                                                      ),
-                                                                    ),
-                                                                    const SizedBox(height: 10),
-                                                                    Column(
-                                                                      crossAxisAlignment:
-                                                                      CrossAxisAlignment.start,
-                                                                      children: [
-                                                                        Text(languagetext[index], style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 14)),
-                                                                      ],
-                                                                    ),
-                                                                    const Spacer(),
-                                                                    CheckboxListTile(index),
-                                                                    const SizedBox(width: 15,),
-                                                                  ],
-                                                                ),
-                                                              ]),
-                                                        ),
-                                                      );
-                                                    },
-                                                  )
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        );
-                                         },
-                                      );
-
+                                      _showLanguageSheet(context);
                                     }
                                     else if(i == profileProvider.menuList.length -2) {
                                       profileProvider.deleteButtomSheet(context);
@@ -808,14 +739,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                       );
                                     }
                                     else if(i == profileProvider.menuList.length -1) {
-                                      isUserLogOut(Provider.of<HomeProvider>(context,listen: false).uid);
-                                      Navigator.pushNamedAndRemoveUntil(context, AuthScreen.authScreenRoute,(route) => false,);
-                                      homeProvider.setSelectPage(0);
-                                      Preferences.clear();
-                                      // await GoogleSignIn().signOut();
-                                      // await FacebookAuth.instance.logOut();
-                                      SharedPreferences prefs = await SharedPreferences.getInstance();
-                                      prefs.setDouble("rediuse", 0);
+                                      await BlocProvider.of<AuthCubit>(context, listen: false).signOutUser(context);
                                     }
                                   },
                                   dense: true,
@@ -837,18 +761,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                     child: Transform.scale(
                                         scale: 0.7,
                                         child: Switch(
-                                            value: profileProvider.isDartMode,
+                                            value: context.watch<ThemeBloc>().state.isDark,
                                             onChanged: (r) async {
-                                              profileProvider.changeMode();
-
-                                              if(r) {
-                                                BlocProvider.of<ThemeBloc>(context).addTheme(ThemeEvent.toggleDark);
-                                                setThemeData('dark');
-                                              } else {
-                                                BlocProvider.of<ThemeBloc>(context).addTheme(ThemeEvent.toggleLight);
-                                                setThemeData('lite');
-                                              }
-
+                                              await BlocProvider.of<ThemeBloc>(context, listen: false).setDarkMode(r);
                                             })),
                                   ) :
                                   profileProvider.menuList[i]["iconShow"] == "1" ? SvgPicture.asset("${profileProvider.menuList[i]["traling"]}",colorFilter: ColorFilter.mode(Theme.of(context).indicatorColor, BlendMode.srcIn),) : const SizedBox(),
@@ -860,15 +775,14 @@ class _ProfilePageState extends State<ProfilePage> {
                               physics: const NeverScrollableScrollPhysics(),
                               shrinkWrap: true,
                               itemBuilder: (c, i) {
-                                return i == 3 ? profileProvider.isLoading ?  ListView.builder(
+                                return i == 3 ? profileProvider.legalPages.isNotEmpty ?  ListView.builder(
                                     physics: const NeverScrollableScrollPhysics(),
                                     shrinkWrap: true,
                                     itemBuilder: (context, index) {
+                                      final legalPage = profileProvider.legalPages[index];
                                       return ListTile(
                                         onTap: () {
-
-                                          Navigator.push(context, MaterialPageRoute(builder: (context) => Loream(title: profileProvider.privacyPolicy.pagelist![index].title.toString(), discription: profileProvider.privacyPolicy.pagelist![index].description.toString()),));
-
+                                          Navigator.push(context, MaterialPageRoute(builder: (context) => Loream(title: (legalPage.title ?? '').toString(), discription: (legalPage.description ?? '').toString()),));
                                         },
                                         dense: true,
                                         contentPadding: EdgeInsets.zero,
@@ -877,18 +791,16 @@ class _ProfilePageState extends State<ProfilePage> {
                                           width: 30,
                                           child: Center(
                                             child: SvgPicture.asset("assets/icons/clipboard-text.svg",colorFilter: ColorFilter.mode(Theme.of(context).indicatorColor, BlendMode.srcIn),
-                                              // height: 25,
-                                              // width: 25,
                                             ),
                                           ),
                                         ),
                                         title: Text(
-                                          profileProvider.privacyPolicy.pagelist![index].title.toString(),
-                                          style: Theme.of(context).textTheme.bodyMedium!,
+                                          (legalPage.title ?? '').toString(),
+                                          style: Theme.of(context).textTheme.bodyMedium,
                                         ),
                                         trailing:  SvgPicture.asset("assets/icons/Arrow - Right 2.svg",colorFilter: ColorFilter.mode(Theme.of(context).indicatorColor, BlendMode.srcIn),),
                                       );
-                                    }  ,itemCount: profileProvider.privacyPolicy.pagelist!.length) : const SizedBox() :
+                                    }  ,itemCount: profileProvider.legalPages.length) : const SizedBox() :
 
 
 
@@ -915,133 +827,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                       });
                                     }
                                     else if(i == 7){
-                                      showModalBottomSheet(
-                                        context: context,
-                                        isScrollControlled: true,
-                                        builder: (context) {
-                                          return Container(
-                                            height: 610,
-                                            decoration:  BoxDecoration(
-                                              color: Theme.of(context).scaffoldBackgroundColor,
-                                              borderRadius: const BorderRadius.only(topRight: Radius.circular(15),topLeft: Radius.circular(15)),
-                                            ),
-                                            child:  Padding(
-                                              padding: const EdgeInsets.only(left: 15,right: 15,top: 10),
-                                              child: SingleChildScrollView(
-                                                scrollDirection: Axis.vertical,
-                                                child: Column(
-                                                  mainAxisAlignment: MainAxisAlignment.center,
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: <Widget>[
-                                                    ListView.builder(
-                                                      shrinkWrap: true,
-                                                      scrollDirection: Axis.vertical,
-                                                      physics: const NeverScrollableScrollPhysics(),
-                                                      itemCount: 8,
-                                                      itemBuilder: (context, index) {
-                                                        return GestureDetector(
-                                                          onTap: () async{
-
-                                                            SharedPreferences preferences = await SharedPreferences.getInstance();
-
-                                                            setState(()  {
-                                                              value = index;
-                                                              preferences.setInt("valuelangauge", value);
-                                                            });
-
-
-
-                                                            switch (index) {
-                                                              case 0:
-                                                                BlocProvider.of<LanguageCubit>(context).toEnglish();
-                                                                Navigator.pop(context);
-                                                                break;
-                                                              case 1:
-                                                                BlocProvider.of<LanguageCubit>(context).toSpanish();
-                                                                Navigator.pop(context);
-                                                                break;
-                                                              case 2:
-                                                                BlocProvider.of<LanguageCubit>(context).toArabic();
-                                                                Navigator.pop(context);
-                                                                break;
-                                                              case 3:
-                                                                BlocProvider.of<LanguageCubit>(context).toHindi();
-                                                                Navigator.pop(context);
-                                                                break;
-                                                              case 4:
-                                                                BlocProvider.of<LanguageCubit>(context).toGujarati();
-                                                                Navigator.pop(context);
-                                                                break;
-                                                              case 5:
-                                                                BlocProvider.of<LanguageCubit>(context).toAfrikaans();
-                                                                Navigator.pop(context);
-                                                                break;
-                                                              case 6:
-                                                                BlocProvider.of<LanguageCubit>(context).toBengali();
-                                                                Navigator.pop(context);
-                                                                break;
-                                                              case 7:
-                                                                BlocProvider.of<LanguageCubit>(context).toIndonesian();
-                                                                Navigator.pop(context);
-                                                                break;
-                                                            }
-                                                          },
-                                                          child: Container(
-                                                            height: 60,
-                                                            width: MediaQuery.of(context).size.width,
-                                                            margin: const EdgeInsets.symmetric(vertical: 7),
-                                                            decoration: BoxDecoration(
-                                                                border: Border.all(color: value == index ? AppColors.appColor : Colors.transparent,),
-                                                                color:  Theme.of(context).scaffoldBackgroundColor,
-                                                                borderRadius: BorderRadius.circular(10)),
-                                                            child: Column(
-                                                                mainAxisAlignment: MainAxisAlignment.center,
-                                                                children: [
-                                                                  Row(
-                                                                    children: [
-                                                                      Container(
-                                                                        height: 45,
-                                                                        width: 60,
-                                                                        margin: const EdgeInsets.symmetric(
-                                                                            horizontal: 10),
-                                                                        decoration: BoxDecoration(
-                                                                          color: Colors.transparent,
-                                                                          borderRadius: BorderRadius.circular(100),
-                                                                        ),
-                                                                        child: Center(
-                                                                          child: Container(
-                                                                            height: 32,
-                                                                            width: 32,
-                                                                            decoration: BoxDecoration(image: DecorationImage(image: AssetImage(languageimage[index]),)),
-                                                                          ),
-                                                                        ),
-                                                                      ),
-                                                                      const SizedBox(height: 10),
-                                                                      Column(
-                                                                        crossAxisAlignment:
-                                                                        CrossAxisAlignment.start,
-                                                                        children: [
-                                                                          Text(languagetext[index], style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 14)),
-                                                                        ],
-                                                                      ),
-                                                                      const Spacer(),
-                                                                      CheckboxListTile(index),
-                                                                      const SizedBox(width: 15,),
-                                                                    ],
-                                                                  ),
-                                                                ]),
-                                                          ),
-                                                        );
-                                                      },
-                                                    )
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      );
-
+                                      _showLanguageSheet(context);
                                     }
                                     else if(i == profileProvider.menuListcondition.length -2) {
                                       profileProvider.deleteButtomSheet(context);
@@ -1051,14 +837,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                       );
                                     }
                                     else if(i == profileProvider.menuListcondition.length -1) {
-                                      isUserLogOut(Provider.of<HomeProvider>(context,listen: false).uid);
-                                      Navigator.pushNamedAndRemoveUntil(context, AuthScreen.authScreenRoute,(route) => false,);
-                                      homeProvider.setSelectPage(0);
-                                      Preferences.clear();
-                                      // await GoogleSignIn().signOut();
-                                      // await FacebookAuth.instance.logOut();
-                                      SharedPreferences prefs = await SharedPreferences.getInstance();
-                                      prefs.setDouble("rediuse", 0);
+                                      await BlocProvider.of<AuthCubit>(context, listen: false).signOutUser(context);
                                     }
                                   },
                                   dense: true,
@@ -1080,18 +859,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                     child: Transform.scale(
                                         scale: 0.7,
                                         child: Switch(
-                                            value: profileProvider.isDartMode,
+                                            value: context.watch<ThemeBloc>().state.isDark,
                                             onChanged: (r) async {
-                                              profileProvider.changeMode();
-
-                                              if(r) {
-                                                BlocProvider.of<ThemeBloc>(context).addTheme(ThemeEvent.toggleDark);
-                                                setThemeData('dark');
-                                              } else {
-                                                BlocProvider.of<ThemeBloc>(context).addTheme(ThemeEvent.toggleLight);
-                                                setThemeData('lite');
-                                              }
-
+                                              await BlocProvider.of<ThemeBloc>(context, listen: false).setDarkMode(r);
                                             })),
                                   ) :
                                   profileProvider.menuListcondition[i]["iconShow"] == "1" ? SvgPicture.asset("${profileProvider.menuListcondition[i]["traling"]}",colorFilter: ColorFilter.mode(Theme.of(context).indicatorColor, BlendMode.srcIn),) : const SizedBox(),
@@ -1122,84 +892,4 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
   }
-
-  setThemeData(String value) async {
-    SharedPreferences preferences =  await SharedPreferences.getInstance();
-
-    preferences.setString("ThemeData", value);
-  }
-
-
-  Widget CheckboxListTile(int index) {
-    return SizedBox(
-      height: 24,
-      width: 24,
-      child: ElevatedButton(
-        onPressed: () async {
-          value = index;
-          SharedPreferences preferences = await SharedPreferences.getInstance();
-          setState(() {
-            value = index;
-            preferences.setInt("valuelangauge", value);
-
-            switch (index) {
-              case 0:
-                BlocProvider.of<LanguageCubit>(context).toEnglish();
-                Navigator.pop(context);
-                break;
-              case 1:
-                BlocProvider.of<LanguageCubit>(context).toSpanish();
-                Navigator.pop(context);
-                break;
-              case 2:
-                BlocProvider.of<LanguageCubit>(context).toArabic();
-                Navigator.pop(context);
-                break;
-              case 3:
-                BlocProvider.of<LanguageCubit>(context).toHindi();
-                Navigator.pop(context);
-                break;
-              case 4:
-                BlocProvider.of<LanguageCubit>(context).toGujarati();
-                Navigator.pop(context);
-                break;
-              case 5:
-                BlocProvider.of<LanguageCubit>(context).toAfrikaans();
-                Navigator.pop(context);
-                break;
-              case 6:
-                BlocProvider.of<LanguageCubit>(context).toBengali();
-                Navigator.pop(context);
-                break;
-              case 7:
-                BlocProvider.of<LanguageCubit>(context).toIndonesian();
-                Navigator.pop(context);
-
-            }
-
-          });
-        },
-        style: ElevatedButton.styleFrom(
-          elevation: 0,
-          backgroundColor: const Color(0xffEEEEEE),
-          side: BorderSide(
-            color: (value == index)
-                ? Colors.transparent
-                : Colors.transparent,
-            width: (value == index) ? 2 : 2,
-          ),
-          padding: const EdgeInsets.all(0),
-        ),
-        child: Center(
-            child: Icon(
-              Icons.check,
-              color: value == index ? Colors.black : Colors.transparent,
-              size: 18,
-            )),
-      ),
-    );
-  }
-
-
-
 }

@@ -162,7 +162,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                           ),
                                           enabledBorder: OutlineInputBorder(
                                             borderSide: BorderSide(
-                                              color: Theme.of(context).dividerTheme.color!,
+                                              color: Theme.of(context).dividerTheme.color ?? Theme.of(context).dividerColor,
                                             ),
                                             borderRadius: BorderRadius.circular(15),
                                           ),
@@ -448,7 +448,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                           ),
                                           enabledBorder: OutlineInputBorder(
                                             borderSide: BorderSide(
-                                              color: Theme.of(context).dividerTheme.color!,
+                                              color: Theme.of(context).dividerTheme.color ?? Theme.of(context).dividerColor,
                                             ),
                                             borderRadius: BorderRadius.circular(15),
                                           ),
@@ -686,14 +686,23 @@ class _LoginScreenState extends State<LoginScreen> {
                       titleColor: Colors.white,
                       bgColor: AppColors.appColor,
                       onTap: () {
-
-                        if(onBordingProvider.emailLogin.text.isEmpty || onBordingProvider.passwordLogin.text.isEmpty){
-                          Fluttertoast.showToast(msg: "Please Enter All Input");
-                        }else {
-                          BlocProvider.of<OnbordingCubit>(context).loginWithEmailPass(context: context, mobile: onBordingProvider.emailLogin.text, password: onBordingProvider.passwordLogin.text, ccode: "+91");
+                        final cubit = BlocProvider.of<OnbordingCubit>(context, listen: false);
+                        if (cubit.state is LoadingState) {
+                          return;
                         }
-
-                        },
+                        final identifier = onBordingProvider.emailLogin.text.trim();
+                        final password = onBordingProvider.passwordLogin.text;
+                        if (identifier.isEmpty || password.isEmpty) {
+                          Fluttertoast.showToast(msg: "Please Enter All Input");
+                        } else {
+                          cubit.loginWithEmailPass(
+                            context: context,
+                            mobile: identifier,
+                            password: password,
+                            ccode: "+91",
+                          );
+                        }
+                      },
                     ),
                     const SizBoxH(size: 0.04),
                     // onbordingCubit.smaTypeApiModel?.socialLoginEnabled == "No" ? const SizedBox() :    LoginWithButton(

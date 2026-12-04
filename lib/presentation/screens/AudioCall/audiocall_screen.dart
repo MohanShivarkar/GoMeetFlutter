@@ -1,20 +1,20 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dating/core/config.dart';
+import 'package:dating/core/web_call_helper.dart';
+import 'package:dating/presentation/firebase/call_signal_helper.dart';
+import 'package:dating/presentation/firebase/chat_service.dart' show ChatServices;
 import 'package:dating/presentation/screens/AudioCall/audiocall_provider.dart';
 import 'package:dating/presentation/screens/splash_bording/splash_screen.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:provider/provider.dart';
 import '../../../core/ui.dart';
 import '../../firebase/chat_page.dart';
 
-import 'package:dating/core/web_call_helper.dart';
-
 class PickUpAudioCall extends StatefulWidget {
   final Map userData;
   final String channel;
-  const PickUpAudioCall({Key? key, required this.userData, required this.channel}) : super(key: key);
+  const PickUpAudioCall({super.key, required this.userData, required this.channel});
 
   @override
   State<PickUpAudioCall> createState() => _PickUpAudioCallState();
@@ -22,39 +22,76 @@ class PickUpAudioCall extends StatefulWidget {
 
 class _PickUpAudioCallState extends State<PickUpAudioCall> {
   late AudioCallProvider audioCallProvider;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _signalSub;
+  bool _isClosing = false;
+
   @override
   void initState() {
     super.initState();
     WebCallHelper.stopRingtone();
-    audioCallProvider = Provider.of<AudioCallProvider>(context,listen: false);
-    final effectiveKey = agoraVcKey.isNotEmpty ? agoraVcKey : "3b2d066ea4da4c84ad4492ea72780653";
+    audioCallProvider = Provider.of<AudioCallProvider>(context, listen: false);
+    final effectiveKey = CallSignalHelper.resolveAgoraAppId(agoraVcKey);
     audioCallProvider.updateIsLoading(true);
-    audioCallProvider.setupVoiceSDKEngine(effectiveKey).then((value) {
-      audioCallProvider.join(widget.channel, effectiveKey);
-      audioCallProvider.stopwatch = Stopwatch();
-      audioCallProvider.managetimer();
-      audioCallProvider.updateIsLoading(false);
-    });
+    unawaited(_initAudioCall(effectiveKey));
 
-    FirebaseFirestore.instance.collection("chat_rooms").doc(widget.channel).collection("isVcAvailable").doc(widget.channel).snapshots().listen((event) {
-      if (!mounted || event.data() == null) return;
-      Map data = event.data()!;
-       if(data["Audio"] == false) {
-        Navigator.pop(context);
-        audioCallProvider.leave();
-        audioCallProvider.stopwatch.reset();
+    _signalSub = FirebaseFirestore.instance
+        .collection("chat_rooms")
+        .doc(widget.channel)
+        .collection("isVcAvailable")
+        .doc(widget.channel)
+        .snapshots()
+        .listen((event) {
+      if (!mounted || _isClosing || event.data() == null) return;
+      final data = event.data()!;
+      if (data["Audio"] == false) {
+        _closeOnce();
       }
     });
   }
 
-  @override
-  void dispose() async {
+  Future<void> _initAudioCall(String effectiveKey) async {
+    await audioCallProvider.setupVoiceSDKEngine(effectiveKey);
+    if (!mounted || _isClosing) return;
+    audioCallProvider.stopwatch = Stopwatch();
+    audioCallProvider.managetimer();
+    await audioCallProvider.join(widget.channel, effectiveKey);
+    if (!mounted || _isClosing) return;
+    audioCallProvider.updateIsLoading(false);
+  }
+
+  void _endCallAndPop() {
+    if (_isClosing) return;
+    unawaited(isAudio(widget.channel, false).catchError((_) {}));
+    final receiverId = (widget.userData["receiverId"] ?? widget.userData["id"] ?? "").toString().trim();
+    if (receiverId.isNotEmpty) {
+      unawaited(
+        FirebaseFirestore.instance
+            .collection("user_calls")
+            .doc(receiverId)
+            .set({"status": "ended"}, SetOptions(merge: true))
+            .catchError((_) {}),
+      );
+    }
+    _closeOnce();
+  }
+
+  void _closeOnce() {
+    if (_isClosing) return;
+    _isClosing = true;
+    _signalSub?.cancel();
     WebCallHelper.stopRingtone();
-    await audioCallProvider.agoraEngine.leaveChannel();
-    audioCallProvider.isJoined = false;
-    audioCallProvider.muteUnmute = false;
-    audioCallProvider.isLoading = false;
-    isAudio(widget.channel, false);
+    if (mounted && Navigator.canPop(context)) {
+      Navigator.pop(context);
+    }
+  }
+
+  @override
+  void dispose() {
+    _isClosing = true;
+    _signalSub?.cancel();
+    WebCallHelper.stopRingtone();
+    unawaited(isAudio(widget.channel, false).catchError((_) {}));
+    unawaited(audioCallProvider.leave());
     super.dispose();
   }
 
@@ -62,85 +99,108 @@ class _PickUpAudioCallState extends State<PickUpAudioCall> {
   Widget build(BuildContext context) {
     audioCallProvider = Provider.of<AudioCallProvider>(context);
     final pic = (widget.userData["propic"] ?? widget.userData["pro_pic"] ?? "").toString();
+    final avatarUrl = ChatServices.resolveAvatarUrl(pic, Config.baseUrl);
     final name = (widget.userData["senderName"] ?? widget.userData["name"] ?? "User").toString();
     return Scaffold(
-      body: audioCallProvider.isLoading ? Center(child: CircularProgressIndicator(color: AppColors.appColor)) : Container(
-        decoration: const BoxDecoration(gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              stops: [
-                0.1,
-                0.2,
-                0.4,
-                0.6,
-                0.7,
-              ],
-              colors: [
-                Color(0xff62e2f4),
-                Color(0xff8290f4),
-                Color(0xfff269cf),
-                Color(0xffef5b5e),
-                Color(0xfff07f51),
-              ],
-            )),
-        child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Spacer(),
-              CircleAvatar(
-                radius: 70,
-                backgroundImage: (pic.isNotEmpty && pic != "null")
-                    ? NetworkImage("${Config.baseUrl}$pic")
-                    : const AssetImage("assets/Image/05.png") as ImageProvider,
+      body: audioCallProvider.isLoading
+          ? Center(child: CircularProgressIndicator(color: AppColors.appColor))
+          : Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  stops: [0.1, 0.2, 0.4, 0.6, 0.7],
+                  colors: [
+                    Color(0xff62e2f4),
+                    Color(0xff8290f4),
+                    Color(0xfff269cf),
+                    Color(0xffef5b5e),
+                    Color(0xfff07f51),
+                  ],
+                ),
               ),
-              const SizedBox(height: 10,),
-              Text(name, style: Theme.of(context).textTheme.headlineMedium!.copyWith(color: Colors.white),),
-              const SizedBox(height: 5,),
-              Text(audioCallProvider.returnFormattedText(),style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Colors.white),),
-              const Spacer(),
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-
-                  InkWell(
-                    onTap: () async {
-                      audioCallProvider.updateMuteUnmute();
-                      await audioCallProvider.agoraEngine.muteAllRemoteAudioStreams(audioCallProvider.muteUnmute);
-                    },
-                    child: Container(
-                      height: 50,
-                      width: 50,
-                      decoration: const BoxDecoration(
-                          shape: BoxShape.circle, color: Colors.black),
-                      child: Icon(
-                        audioCallProvider.muteUnmute ? Icons.media_bluetooth_off : Icons.media_bluetooth_on_outlined,
-                        color: Colors.white,
+                  if (audioCallProvider.callError != null)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: MediaQuery.of(context).padding.top + 16,
+                        left: 20,
+                        right: 20,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade900.withOpacity(0.9),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          audioCallProvider.callError!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white, fontSize: 12),
+                        ),
                       ),
                     ),
+                  const Spacer(),
+                  CircleAvatar(
+                    radius: 70,
+                    backgroundImage: avatarUrl.isNotEmpty
+                        ? NetworkImage(avatarUrl)
+                        : const AssetImage("assets/Image/05.png") as ImageProvider,
+                    onBackgroundImageError: (_, __) {},
                   ),
-                  const SizedBox(width: 20,),
-
-              InkWell(
-                onTap: () {
-                isAudio(widget.channel, false);
-                },
-                child: Container(
-                  height: 60,width: 60,decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.red
-                ),
-                      child: Center(child: SvgPicture.asset("assets/icons/Call Missed.svg",colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn))),
-                    ),
+                  const SizedBox(height: 10),
+                  Text(name, style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: Colors.white)),
+                  const SizedBox(height: 5),
+                  Text(
+                    audioCallProvider.returnFormattedText(),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white),
                   ),
-
+                  const Spacer(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      InkWell(
+                        onTap: audioCallProvider.toggleMute,
+                        child: Container(
+                          height: 52,
+                          width: 52,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: audioCallProvider.muteUnmute ? Colors.red.shade700 : Colors.black87,
+                          ),
+                          child: Icon(
+                            audioCallProvider.muteUnmute ? Icons.mic_off : Icons.mic,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 20),
+                      InkWell(
+                        onTap: _endCallAndPop,
+                        child: Container(
+                          height: 60,
+                          width: 60,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.red,
+                          ),
+                          child: const Center(
+                            child: Icon(
+                              Icons.call_end,
+                              color: Colors.white,
+                              size: 28,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
                 ],
               ),
-
-              const SizedBox(height: 20,),
-
-            ]),
-      ),
+            ),
     );
   }
 }

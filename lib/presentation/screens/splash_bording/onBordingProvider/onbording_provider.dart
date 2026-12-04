@@ -1,8 +1,9 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'dart:typed_data';
 import 'package:dating/Logic/cubits/onBording_cubit/onbording_cubit.dart';
 import 'package:dating/data/models/relationgoalmodel.dart';
 import 'package:dating/extra_app_screen.dart';
+import 'package:dating/platform/location/location_service_web.dart';
 import 'package:dating/presentation/screens/splash_bording/onbording_screens.dart';
 import 'package:dating/presentation/widgets/main_button.dart';
 import 'package:dating/presentation/widgets/textfield.dart';
@@ -61,6 +62,8 @@ class OnBordingProvider with ChangeNotifier {
     referelCode.clear();
     bio.clear();
     mobileNumber.clear();
+    lat = null;
+    long = null;
     languageContoller.clear();
     hobieSearchContoller.clear();
     religionSearchContoller.clear();
@@ -485,41 +488,46 @@ newPassWord(context,mobileNumber,ccode){
     notifyListeners();
   }
 
-  double? lat = 19.0760;
-  double? long = 72.8777;
+  double? lat;
+  double? long;
 
-  getCurrentLatAndLong(context) async {
-    if (kIsWeb) {
-      lat = 19.0760;
-      long = 72.8777;
-      notifyListeners();
-      nextPage(context);
+  Future<void> requestLocationIfAvailable() async {
+    if (lat != null && long != null) {
       return;
     }
+
     try {
-      LocationPermission permission;
-      permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
+      if (kIsWeb) {
+        final currentLocation =
+            await LocationServiceWeb().getCurrentPosition();
+        lat = currentLocation.latitude;
+        long = currentLocation.longitude;
+      } else {
+        LocationPermission permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission == LocationPermission.denied ||
+            permission == LocationPermission.deniedForever) {
+          lat = null;
+          long = null;
+        } else {
+          final currentLocation = await locateUser();
+          lat = currentLocation.latitude;
+          long = currentLocation.longitude;
+        }
       }
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-        lat = 19.0760;
-        long = 72.8777;
-        notifyListeners();
-        nextPage(context);
-        return;
-      }
-      var currentLocation = await locateUser();
-      lat = currentLocation.latitude;
-      long = currentLocation.longitude;
-      notifyListeners();
-      nextPage(context);
     } catch (e) {
-      lat = 19.0760;
-      long = 72.8777;
-      notifyListeners();
-      nextPage(context);
+      lat = null;
+      long = null;
+      debugPrint("Location unavailable during onboarding: $e");
     }
+    notifyListeners();
+  }
+
+  getCurrentLatAndLong(context) async {
+    await requestLocationIfAvailable();
+    nextPage(context);
   }
 
   nextPage(context) {
@@ -547,6 +555,10 @@ newPassWord(context,mobileNumber,ccode){
   }
 
   Future<Position> locateUser() async {
-    return Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+    return Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+      ),
+    );
   }
 }

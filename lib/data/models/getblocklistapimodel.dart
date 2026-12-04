@@ -31,6 +31,13 @@ class GetblockListApi {
     responseMsg: json["ResponseMsg"],
   );
 
+  /// UIDs hidden in either direction. Stringified because the PHP API may
+  /// send block_by_other entries as numbers, which would never match a String uid.
+  Set<String> get blockedUids => {
+    ...?blockByMe,
+    ...?blockByOther?.map((x) => x.toString()),
+  };
+
   Map<String, dynamic> toJson() => {
     "block_by_me": blockByMe == null ? [] : List<dynamic>.from(blockByMe!.map((x) => x)),
     "block_by_other": blockByOther == null ? [] : List<dynamic>.from(blockByOther!.map((x) => x)),

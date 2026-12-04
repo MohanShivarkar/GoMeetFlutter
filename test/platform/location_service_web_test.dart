@@ -29,8 +29,7 @@ void main() {
       expect(sut, isNotNull);
     });
 
-    // Note: getCurrentPosition() calls dart:html window.navigator.geolocation
-    // and requires a browser environment. Test the service instantiation here;
-    // full integration is verified in p1-010 (flutter run -d chrome).
+    // getCurrentPosition requires a real browser and location permission, so
+    // it is covered by browser verification rather than a Dart VM test.
   });
 }

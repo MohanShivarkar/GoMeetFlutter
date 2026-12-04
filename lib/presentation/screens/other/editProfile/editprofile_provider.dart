@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:typed_data';
 import 'package:dating/core/ui.dart';
+import 'package:dating/data/localdatabase.dart';
 import 'package:dating/data/models/relationgoalmodel.dart';
 import 'package:dating/data/models/religionmodel.dart';
 import 'package:dating/data/models/usermodel.dart';
+import 'package:dating/platform/camera/profile_photo_validator.dart';
 import 'package:dating/presentation/screens/BottomNavBar/homeProvider/homeprovier.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -335,16 +337,54 @@ class EditProfileProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  addNewImage(vale) async {
-    if (vale != null) {
-      newImage.add(vale);
-      try {
-        Uint8List bytes = await (vale as XFile).readAsBytes();
-        newImageBytes.add(bytes);
-      } catch (e) {
-        print("Error reading picked image bytes: $e");
+  int get totalPhotoCount => networkOldImage.length + newImage.length;
+
+  bool get canAddMorePhotos => totalPhotoCount < ProfilePhotoValidator.maxPhotos;
+
+  /// Picks an image from [source] (gallery or camera on mobile/web) and validates
+  /// size & magic bytes before appending it to the pending upload list.
+  Future<String?> pickAndAddPhoto(ImageSource source) async {
+    if (!canAddMorePhotos) {
+      return 'You can add up to ${ProfilePhotoValidator.maxPhotos} profile photos.';
+    }
+    try {
+      final XFile? picked = await picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+        preferredCameraDevice: CameraDevice.front,
+      );
+      if (picked == null) return null;
+      return await addNewImage(picked);
+    } catch (e) {
+      return 'Unable to access photo: $e';
+    }
+  }
+
+  Future<String?> addNewImage(dynamic vale) async {
+    if (vale == null) return null;
+    if (!canAddMorePhotos) {
+      const msg = 'You can add up to ${ProfilePhotoValidator.maxPhotos} profile photos.';
+      Fluttertoast.showToast(msg: msg);
+      return msg;
+    }
+    try {
+      final xfile = vale as XFile;
+      final bytes = await xfile.readAsBytes();
+      final error = ProfilePhotoValidator.validateBytes(bytes);
+      if (error != null) {
+        Fluttertoast.showToast(msg: error);
+        return error;
       }
+      newImage.add(xfile);
+      newImageBytes.add(bytes);
       notifyListeners();
+      return null;
+    } catch (e) {
+      const msg = 'Unable to read the selected photo. Please try another.';
+      Fluttertoast.showToast(msg: msg);
+      return msg;
     }
   }
 
@@ -354,30 +394,51 @@ class EditProfileProvider extends ChangeNotifier {
     }
   }
 
- Future dataTransfer(context)  async {
-    UserModel userData = Provider.of<HomeProvider>(context,listen: false).userlocalData;
+ Future dataTransfer(context) async {
+    final homeProvider = Provider.of<HomeProvider>(context, listen: false);
+    UserModel? userData = homeProvider.userlocalDataOrNull;
+    if (userData?.userLogin == null) {
+      final raw = await Preferences.fetchUserDetails();
+      if (raw.isNotEmpty) {
+        userData = userModelFromJson(raw);
+        homeProvider.userlocalData = userData;
+        homeProvider.uid ??= userData.userLogin?.id;
+      }
+    }
     networkOldImage.clear();
     languageList.clear();
     interestList.clear();
     newImage.clear();
     newImageBytes.clear();
-    var u = userData.userLogin;
+    final u = userData?.userLogin;
     if (u == null) return;
     name.text = u.name ?? "";
     bio.text = u.profileBio ?? "";
     email.text = u.email ?? "";
+    heightcontrooler.text = u.height ?? "";
     bdatePicker = u.birthDate;
-    languageList = (u.language != null && u.language!.isNotEmpty) ? u.language!.split(",") : [];
-    interestList = (u.interest != null && u.interest!.isNotEmpty) ? u.interest!.split(",") : [];
+    languageList = (u.language != null && u.language!.isNotEmpty)
+        ? u.language!.split(",").map((e) => e.trim()).where((e) => e.isNotEmpty).toList()
+        : [];
+    interestList = (u.interest != null && u.interest!.isNotEmpty)
+        ? u.interest!.split(",").map((e) => e.trim()).where((e) => e.isNotEmpty).toList()
+        : [];
     selectReligion = int.tryParse(u.religion ?? '1') ?? 1;
     selectRelationShip = int.tryParse(u.relationGoal ?? '1') ?? 1;
-    networkOldImage = (u.otherPic != null && u.otherPic!.isNotEmpty) ? u.otherPic!.split("\$;") : [];
+    networkOldImage = (u.otherPic != null && u.otherPic!.isNotEmpty)
+        ? u.otherPic!
+            .split("\$;")
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty && e != '0' && e.toLowerCase() != 'null')
+            .toList()
+        : [];
     gender = maleFemaleOtherIndex(u.gender ?? "MALE");
     searchPreference = maleFemaleBothIndex(u.searchPreference ?? "BOTH");
     mobileNumber.text = u.mobile ?? "";
     ccode = (u.ccode ?? "+91").replaceAll("+", "");
     password.text = u.password ?? "";
     radius = double.tryParse(u.radiusSearch ?? '50') ?? 50.0;
+    notifyListeners();
   }
 
   int maleFemaleBothIndex(String value) {
@@ -406,30 +467,58 @@ class EditProfileProvider extends ChangeNotifier {
     }
   }
 
- Future finalApiCall(context,bool isOtp) async {
-    BlocProvider.of<EditProfileCubit>(context).updateUserData(
+ Future<void> finalApiCall(BuildContext context, bool isOtp) async {
+    if (name.text.trim().isEmpty) {
+      Fluttertoast.showToast(msg: 'Please enter your name.');
+      return;
+    }
+    if (email.text.trim().isEmpty || !email.text.trim().contains('@')) {
+      Fluttertoast.showToast(msg: 'Please enter a valid email address.');
+      return;
+    }
+    if (mobileNumber.text.trim().isEmpty) {
+      Fluttertoast.showToast(msg: 'Please enter your mobile number.');
+      return;
+    }
+    if (networkOldImage.isEmpty && newImage.isEmpty) {
+      Fluttertoast.showToast(msg: 'Please keep or add at least one profile photo.');
+      return;
+    }
+
+    final homeProvider = Provider.of<HomeProvider>(context, listen: false);
+    final uid = (homeProvider.uid ?? homeProvider.userlocalDataOrNull?.userLogin?.id ?? '').toString();
+    if (uid.isEmpty) {
+      Fluttertoast.showToast(msg: 'Your session has expired. Please sign in again.');
+      return;
+    }
+    // Never substitute hardcoded fallback coordinates when location is absent.
+    final latStr = homeProvider.hasLocation ? homeProvider.lat.toString() : '';
+    final longStr = homeProvider.hasLocation ? homeProvider.long.toString() : '';
+    final bdayStr = bdatePicker != null ? bdatePicker.toString().split(" ").first : '';
+
+    await BlocProvider.of<EditProfileCubit>(context).updateUserData(
       isOtp: isOtp,
-        name: name.text,
-        email: email.text,
-        mobile: mobileNumber.text,
-        ccode: ccode,
-        password: password.text,
-        bday: bdatePicker.toString().split(" ").first,
-        searchPreference: maleFemaleBoth(searchPreference),
-        rediusSearch: "$radius",
-        gender: maleFemaleOther(gender),
-        relationGoal: selectRelationShip.toString(),
-        profileBio:bio.text,
-        intrest: interestList.join(","),
-        language: languageList.join(","),
-        lat: (Provider.of<HomeProvider>(context, listen: false).lat ?? 19.0760).toString(),
-        long: (Provider.of<HomeProvider>(context, listen: false).long ?? 72.8777).toString(),
-        religon: selectReligion.toString(),
-        imlist: networkOldImage.isEmpty ?  "0": networkOldImage.join("\$;"),
-        uid: Provider.of<HomeProvider>(context, listen: false).uid.toString(),
-        images: newImage,
-        height: heightcontrooler.text,
-        context: context
+      name: name.text,
+      email: email.text,
+      mobile: mobileNumber.text,
+      ccode: ccode,
+      password: password.text,
+      bday: bdayStr,
+      searchPreference: maleFemaleBoth(searchPreference),
+      rediusSearch: "$radius",
+      gender: maleFemaleOther(gender),
+      relationGoal: selectRelationShip.toString(),
+      profileBio: bio.text,
+      intrest: interestList.join(","),
+      language: languageList.join(","),
+      lat: latStr,
+      long: longStr,
+      religon: selectReligion.toString(),
+      imlist: networkOldImage.isEmpty ? "0" : networkOldImage.join("\$;"),
+      uid: uid,
+      images: newImage,
+      height: heightcontrooler.text,
+      context: context,
     );
   }
 

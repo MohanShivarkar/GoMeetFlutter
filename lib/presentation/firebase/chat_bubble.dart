@@ -1,6 +1,11 @@
+import 'package:dating/core/config.dart';
 import 'package:dating/core/ui.dart';
+import 'package:dating/platform/media/chat_media_io.dart';
+import 'package:dating/presentation/firebase/chat_media_helper.dart';
+import 'package:dating/presentation/firebase/chatting_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'chat_service.dart';
 
 class ChatBubble extends StatelessWidget {
@@ -8,7 +13,13 @@ class ChatBubble extends StatelessWidget {
   final bool alingment;
   final Color chatColor;
   final Color textColor;
-  const ChatBubble({super.key, required this.message, required this.alingment, required this.chatColor, required this.textColor});
+  const ChatBubble({
+    super.key,
+    required this.message,
+    required this.alingment,
+    required this.chatColor,
+    required this.textColor,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -16,24 +27,23 @@ class ChatBubble extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.only(
-            bottomLeft: Radius.circular(alingment ? 0 : 12),
-            topLeft: const Radius.circular(12),
-            topRight: const Radius.circular(12),
-            bottomRight: Radius.circular(alingment ? 12 : 0)),
+          bottomLeft: Radius.circular(alingment ? 0 : 12),
+          topLeft: const Radius.circular(12),
+          topRight: const Radius.circular(12),
+          bottomRight: Radius.circular(alingment ? 12 : 0),
+        ),
         color: chatColor,
       ),
       child: Text(
         message,
         style: TextStyle(
-
-            fontSize: 16,
-            color: textColor,
-           ),
+          fontSize: 16,
+          color: textColor,
+        ),
       ),
     );
   }
 }
-
 
 class MessageBubble extends StatefulWidget {
   const MessageBubble({
@@ -50,6 +60,322 @@ class MessageBubble extends StatefulWidget {
 }
 
 class _MessageBubbleState extends State<MessageBubble> {
+  void _openImageLightbox(BuildContext context, String imageUrl, String? fileName) {
+    final downloadUrl = ChatMediaHelper.resolveMediaUrl(
+      widget.message.mediaUrl,
+      Config.baseUrlApi,
+      download: true,
+      fileName: fileName,
+    );
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(12),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            InteractiveViewer(
+              minScale: 0.5,
+              maxScale: 4.0,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.network(
+                  imageUrl,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => Container(
+                    padding: const EdgeInsets.all(24),
+                    color: Colors.black54,
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.broken_image_outlined, color: Colors.white70, size: 48),
+                        SizedBox(height: 8),
+                        Text('Unable to preview image', style: TextStyle(color: Colors.white70)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Download image',
+                    style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                    icon: const Icon(Icons.download_rounded, color: Colors.white),
+                    onPressed: () {
+                      ChatMediaIO.downloadFile(downloadUrl, fileName: fileName);
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    tooltip: 'Close',
+                    style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImageContent(BuildContext context, Color textColor) {
+    final imageUrl = ChatMediaHelper.resolveMediaUrl(
+      widget.message.mediaUrl,
+      Config.baseUrlApi,
+      fileName: widget.message.fileName,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          onTap: imageUrl.isEmpty
+              ? null
+              : () => _openImageLightbox(context, imageUrl, widget.message.fileName),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: 240,
+                maxHeight: 260,
+                minWidth: 140,
+                minHeight: 100,
+              ),
+              child: Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  final expected = loadingProgress.expectedTotalBytes;
+                  final value = expected != null && expected > 0
+                      ? loadingProgress.cumulativeBytesLoaded / expected
+                      : null;
+                  return Container(
+                    width: 200,
+                    height: 150,
+                    color: Colors.black12,
+                    alignment: Alignment.center,
+                    child: CircularProgressIndicator(
+                      value: value,
+                      strokeWidth: 2.5,
+                      color: widget.isMe ? Colors.white : AppColors.appColor,
+                    ),
+                  );
+                },
+                errorBuilder: (_, __, ___) => Container(
+                  width: 200,
+                  height: 120,
+                  color: Colors.black12,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.broken_image_outlined, color: textColor.withOpacity(0.7)),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Image unavailable',
+                        style: TextStyle(fontSize: 12, color: textColor.withOpacity(0.75)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (widget.message.message.trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            widget.message.message,
+            style: TextStyle(fontSize: 14, color: textColor, height: 1.3),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildAudioContent(BuildContext context, Color textColor, Color subtleColor) {
+    final audioUrl = ChatMediaHelper.resolveMediaUrl(
+      widget.message.mediaUrl,
+      Config.baseUrlApi,
+      fileName: widget.message.fileName,
+    );
+    final audioKey = widget.message.id.isNotEmpty ? widget.message.id : audioUrl;
+    final chattingProvider = Provider.of<ChattingProvider>(context, listen: true);
+    final isThisPlaying = chattingProvider.playingAudioId == audioKey && chattingProvider.isAudioPlaying;
+    final isThisActive = chattingProvider.playingAudioId == audioKey;
+    final totalMs = isThisActive && chattingProvider.audioDurationMs > 0
+        ? chattingProvider.audioDurationMs
+        : (widget.message.durationMs ?? 0);
+    final posMs = isThisActive ? chattingProvider.audioPositionMs : 0;
+    final sliderValue = (totalMs > 0 ? (posMs / totalMs) : 0.0).clamp(0.0, 1.0);
+
+    return SizedBox(
+      width: 220,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: audioUrl.isEmpty
+                ? null
+                : () => chattingProvider.toggleAudioPlayback(
+                      audioId: audioKey,
+                      url: audioUrl,
+                      fallbackDurationMs: widget.message.durationMs,
+                    ),
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              height: 36,
+              width: 36,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: widget.isMe ? Colors.white24 : AppColors.appColor.withOpacity(0.15),
+              ),
+              child: Icon(
+                isThisPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                color: widget.isMe ? Colors.white : AppColors.appColor,
+                size: 22,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 3,
+                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                    activeTrackColor: widget.isMe ? Colors.white : AppColors.appColor,
+                    inactiveTrackColor: widget.isMe ? Colors.white38 : Colors.black26,
+                    thumbColor: widget.isMe ? Colors.white : AppColors.appColor,
+                  ),
+                  child: Slider(
+                    value: sliderValue,
+                    onChanged: isThisActive
+                        ? (val) => chattingProvider.seekAudioPlayback(audioKey, val)
+                        : null,
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      isThisActive && posMs > 0
+                          ? ChatMediaHelper.formatDuration(posMs)
+                          : ChatMediaHelper.formatDuration(totalMs),
+                      style: TextStyle(fontSize: 11, color: subtleColor),
+                    ),
+                    Text(
+                      'Voice note',
+                      style: TextStyle(fontSize: 10, color: subtleColor),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFileContent(BuildContext context, Color textColor, Color subtleColor) {
+    final fileName = (widget.message.fileName ?? '').trim().isNotEmpty
+        ? widget.message.fileName!.trim()
+        : 'Attachment';
+    final sizeLabel = ChatMediaHelper.formatFileSize(widget.message.fileSize);
+    final ext = ChatMediaHelper.extensionOf(fileName).toUpperCase();
+    final downloadUrl = ChatMediaHelper.resolveMediaUrl(
+      widget.message.mediaUrl,
+      Config.baseUrlApi,
+      download: true,
+      fileName: fileName,
+    );
+
+    return InkWell(
+      onTap: downloadUrl.isEmpty
+          ? null
+          : () => ChatMediaIO.downloadFile(downloadUrl, fileName: fileName),
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: widget.isMe ? Colors.white.withOpacity(0.14) : Colors.black.withOpacity(0.05),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              height: 38,
+              width: 38,
+              decoration: BoxDecoration(
+                color: widget.isMe ? Colors.white24 : AppColors.appColor.withOpacity(0.14),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                ext.isNotEmpty && ext.length <= 4 ? ext : 'FILE',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: widget.isMe ? Colors.white : AppColors.appColor,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    fileName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                  if (sizeLabel.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      sizeLabel,
+                      style: TextStyle(fontSize: 11, color: subtleColor),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.download_rounded,
+              size: 20,
+              color: widget.isMe ? Colors.white : AppColors.appColor,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +383,30 @@ class _MessageBubbleState extends State<MessageBubble> {
     final otherBgColor = isDark ? const Color(0xFF262433) : Colors.grey.shade200;
     final otherTextColor = isDark ? Colors.white : Colors.black87;
     final otherTimeColor = isDark ? Colors.white60 : Colors.black54;
+    final textColor = widget.isMe ? Colors.white : otherTextColor;
+    final timeColor = widget.isMe ? Colors.white70 : otherTimeColor;
+
+    Widget content;
+    switch (widget.message.messageType) {
+      case ChatMessageType.image:
+        content = _buildImageContent(context, textColor);
+        break;
+      case ChatMessageType.audio:
+        content = _buildAudioContent(context, textColor, timeColor);
+        break;
+      case ChatMessageType.file:
+        content = _buildFileContent(context, textColor, timeColor);
+        break;
+      default:
+        content = Text(
+          widget.message.message,
+          style: TextStyle(
+            fontSize: 15,
+            color: textColor,
+            height: 1.3,
+          ),
+        );
+    }
 
     return Align(
       alignment: widget.isMe ? Alignment.topRight : Alignment.topLeft,
@@ -78,28 +428,39 @@ class _MessageBubbleState extends State<MessageBubble> {
                 ),
         ),
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.message.messageType == ChatMessageType.image ? 8 : 14,
+          vertical: 8,
+        ),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: widget.isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
-            Text(
-              widget.message.message,
-              style: TextStyle(
-                fontSize: 15,
-                color: widget.isMe ? Colors.white : otherTextColor,
-                height: 1.3,
+            if (!widget.isMe && widget.message.senderName.trim().isNotEmpty && widget.message.isMedia) ...[
+              Text(
+                widget.message.senderName,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.appColor,
+                ),
               ),
-            ),
-            const SizedBox(height: 3),
+              const SizedBox(height: 4),
+            ],
+            content,
+            const SizedBox(height: 4),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  DateFormat('hh:mm a').format(DateTime.fromMicrosecondsSinceEpoch(widget.message.timestamp.microsecondsSinceEpoch)),
+                  DateFormat('hh:mm a').format(
+                    DateTime.fromMicrosecondsSinceEpoch(
+                      widget.message.timestamp.microsecondsSinceEpoch,
+                    ),
+                  ),
                   style: TextStyle(
-                    color: widget.isMe ? Colors.white70 : otherTimeColor,
+                    color: timeColor,
                     fontSize: 10,
                   ),
                 ),
@@ -120,3 +481,123 @@ class _MessageBubbleState extends State<MessageBubble> {
   }
 }
 
+/// Optimistic upload/retry bubble rendered while an attachment is uploading or
+/// if the upload fails.
+class PendingMediaBubble extends StatelessWidget {
+  final PendingChatMedia item;
+  final VoidCallback onRetry;
+  final VoidCallback onCancel;
+
+  const PendingMediaBubble({
+    super.key,
+    required this.item,
+    required this.onRetry,
+    required this.onCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = (item.progress * 100).clamp(0, 100).round();
+    final icon = item.mediaType == ChatMessageType.image
+        ? Icons.image_outlined
+        : item.mediaType == ChatMessageType.audio
+            ? Icons.mic_rounded
+            : Icons.insert_drive_file_outlined;
+
+    return Align(
+      alignment: Alignment.topRight,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+        decoration: BoxDecoration(
+          color: item.isFailed
+              ? Colors.red.shade700.withOpacity(0.92)
+              : AppColors.appColor.withOpacity(0.85),
+          borderRadius: const BorderRadius.only(
+            topRight: Radius.circular(4),
+            bottomRight: Radius.circular(14),
+            topLeft: Radius.circular(14),
+            bottomLeft: Radius.circular(14),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: Colors.white, size: 20),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    item.fileName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  ChatMediaHelper.formatFileSize(item.bytes.length),
+                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (!item.isFailed) ...[
+              LinearProgressIndicator(
+                value: item.progress > 0 ? item.progress : null,
+                backgroundColor: Colors.white24,
+                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                minHeight: 4,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Uploading... $pct%',
+                style: const TextStyle(color: Colors.white70, fontSize: 11),
+              ),
+            ] else ...[
+              Text(
+                item.errorMessage ?? 'Upload failed.',
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    onPressed: onRetry,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.white24,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      minimumSize: Size.zero,
+                    ),
+                    icon: const Icon(Icons.refresh_rounded, size: 15),
+                    label: const Text('Retry', style: TextStyle(fontSize: 12)),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: onCancel,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white70,
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      minimumSize: Size.zero,
+                    ),
+                    child: const Text('Dismiss', style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

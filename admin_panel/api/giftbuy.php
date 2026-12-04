@@ -1,8 +1,11 @@
 <?php 
 require dirname( dirname(__FILE__) ).'/inc/Connection.php';
 require dirname( dirname(__FILE__) ).'/inc/Gomeet.php';
-header('Content-type: text/json');
+require_once dirname( dirname(__FILE__) ).'/inc/SessionAuth.php';
+header('Content-Type: application/json; charset=utf-8');
 $data = json_decode(file_get_contents('php://input'), true);
+if (!is_array($data)) { $data = array(); }
+$data['sender_id'] = (string)lc_require_authenticated_uid($dating, $data['sender_id'] ?? null);
 
 if($data['sender_id'] == '' or $data['coin'] == '' or $data['receiver_id'] == '' or $data['gift_img'] == '')
 {

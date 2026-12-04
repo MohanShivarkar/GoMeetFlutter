@@ -1,122 +1,108 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-header('Content-type: text/json');
+<?php
+require dirname(dirname(__FILE__)) . '/inc/Connection.php';
+require_once dirname(dirname(__FILE__)) . '/inc/DiscoveryMatch.php';
+require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
+header('Content-Type: application/json');
+
 $data = json_decode(file_get_contents('php://input'), true);
-$uid = $data['uid'];
-$profile_id = $data['profile_id'];
-$lats = $data['lats'];
-$longs = $data['longs'];
-
-
-function calculateDistance($originLat, $originLng, $destLat, $destLng, $apiKey) {
-    $unit = "K";
-    $theta = (float)$originLng - (float)$destLng;
-    $dist = sin(deg2rad((float)$originLat)) * sin(deg2rad((float)$destLat)) + cos(deg2rad((float)$originLat)) * cos(deg2rad((float)$destLat)) * cos(deg2rad((float)$theta));
-    $dist = acos($dist);
-    $dist = rad2deg($dist);
-    $miles = $dist * 60 * 1.1515;
-    $unit = strtoupper($unit);
-
-    if ($unit == "K") {
-        $distanceInKilometers = $miles * 1.609344;
-        return round($distanceInKilometers, 2); // Rounded to 2 decimal places
-    } else if ($unit == "N") {
-        $distanceInNauticalMiles = $miles * 0.8684;
-        return round($distanceInNauticalMiles, 2); // Rounded to 2 decimal places
-    } else {
-        return round($miles, 2); // Rounded to 2 decimal places
-    }
+if (!is_array($data)) {
+    $data = array();
 }
 
+$uid = lc_require_authenticated_uid($dating, $data['uid'] ?? null);
+$profileId = lc_parse_user_id($data['profile_id'] ?? null);
+if ($profileId === null) {
+    http_response_code(400);
+    echo json_encode(array(
+        'ResponseCode' => '400',
+        'Result' => 'false',
+        'ResponseMsg' => 'A valid user and profile are required.',
+    ));
+    exit();
+}
 
-function calculateMatchRatio($userProfile, $otherProfile) {
-    $userAttributes = array(
-        'relation_goal' => [$userProfile['relation_goal']],
-        'interest' => explode(',', $userProfile['interest']),
-        'language' => explode(',', $userProfile['language']),
-        'religion' => [$userProfile['religion']]
+try {
+    $viewer = lc_user($dating, $uid);
+    $otherProfile = lc_user($dating, $profileId);
+    if (!$viewer || (int)$viewer['status'] !== 1 || !$otherProfile || (int)$otherProfile['status'] !== 1) {
+        http_response_code(404);
+        echo json_encode(array(
+            'ResponseCode' => '404',
+            'Result' => 'false',
+            'ResponseMsg' => 'This profile is no longer available.',
+        ));
+        exit();
+    }
+
+    $blocked = lc_row(
+        $dating,
+        "SELECT id FROM tbl_action WHERE action = 'BLOCK' AND ((uid = ? AND profile_id = ?) OR (uid = ? AND profile_id = ?)) LIMIT 1",
+        'iiii',
+        array($uid, $profileId, $profileId, $uid)
     );
-
-    $otherAttributes = array(
-        'relation_goal' => [$otherProfile['relation_goal']],
-        'interest' => explode(',', $otherProfile['interest']),
-        'language' => explode(',', $otherProfile['language']),
-        'religion' => [$otherProfile['religion']]
-    );
-
-    $totalAttributes = 0;
-    $matchingAttributes = 0;
-
-    foreach ($userAttributes as $key => $value) {
-        $totalAttributes += count(array_unique(array_merge($value, $otherAttributes[$key])));
-        $matchingAttributes += count(array_intersect($value, $otherAttributes[$key]));
+    if ($blocked !== null) {
+        http_response_code(403);
+        echo json_encode(array(
+            'ResponseCode' => '403',
+            'Result' => 'false',
+            'ResponseMsg' => 'This profile is unavailable.',
+        ));
+        exit();
     }
 
-    if ($totalAttributes == 0) {
-        return 0;  // Prevent division by zero
+    $coordinates = lc_resolve_coordinates($viewer, $data['lats'] ?? null, $data['longs'] ?? null);
+    $payload = lc_profile_payload($viewer, $otherProfile, $coordinates);
+    $payload['height'] = $otherProfile['height'] ?? '';
+
+    $rgoal = !empty($otherProfile['relation_goal'])
+        ? lc_row($dating, 'SELECT title, subtitle FROM relation_goal WHERE id = ?', 'i', array((int)$otherProfile['relation_goal']))
+        : null;
+    $payload['relation_title'] = $rgoal['title'] ?? '';
+    $payload['relation_subtitle'] = $rgoal['subtitle'] ?? '';
+
+    $religion = !empty($otherProfile['religion'])
+        ? lc_row($dating, 'SELECT title FROM tbl_religion WHERE id = ?', 'i', array((int)$otherProfile['religion']))
+        : null;
+    $payload['religion_title'] = $religion['title'] ?? '';
+
+    $interestList = array();
+    $interestIds = array_values(array_filter(array_map('intval', explode(',', (string)($otherProfile['interest'] ?? '')))));
+    if (!empty($interestIds)) {
+        $placeholders = implode(',', array_fill(0, count($interestIds), '?'));
+        $interestList = lc_rows(
+            $dating,
+            "SELECT title, img FROM tbl_interest WHERE id IN ($placeholders)",
+            str_repeat('i', count($interestIds)),
+            $interestIds
+        );
     }
+    $payload['interest_list'] = $interestList;
 
-    $matchRatio = ($matchingAttributes / $totalAttributes) * 100;
-	$matchRatio = min($matchRatio, 100);
-    return round($matchRatio, 2);
+    $languageList = array();
+    $languageIds = array_values(array_filter(array_map('intval', explode(',', (string)($otherProfile['language'] ?? '')))));
+    if (!empty($languageIds)) {
+        $placeholders = implode(',', array_fill(0, count($languageIds), '?'));
+        $languageList = lc_rows(
+            $dating,
+            "SELECT title, img FROM tbl_language WHERE id IN ($placeholders)",
+            str_repeat('i', count($languageIds)),
+            $languageIds
+        );
+    }
+    $payload['language_list'] = $languageList;
+
+    echo json_encode(array(
+        'ResponseCode' => '200',
+        'Result' => 'true',
+        'ResponseMsg' => 'Profile Information Get Successfully!!!',
+        'profileinfo' => $payload,
+    ));
+} catch (Throwable $exception) {
+    error_log('Profile info failed: ' . $exception->getMessage());
+    http_response_code(500);
+    echo json_encode(array(
+        'ResponseCode' => '500',
+        'Result' => 'false',
+        'ResponseMsg' => 'Unable to load profile details. Please try again.',
+    ));
 }
-
-
-if ($uid =='' or $lats =='' or $longs =='' or $profile_id == '')
-{	
-$returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went wrong  try again !");
-}
-else 
-{
-$getdata = $dating->query("SELECT * FROM tbl_user WHERE id = ".$uid."")->fetch_assoc();
-$otherprofile = $dating->query("SELECT * FROM tbl_user WHERE id = ".$profile_id."")->fetch_assoc();
-
-$user = array();
-$n = array();
-
-	$birthdateObj = new DateTime($otherprofile['birth_date']);
-$currentDateObj = new DateTime();
-
-// Calculate the difference between the two dates
-$ageInterval = $birthdateObj->diff($currentDateObj);
-
-    $matchRatio = calculateMatchRatio($getdata, $otherprofile);
-	$n['profile_id'] = $otherprofile['id'];
-	$n['profile_name'] = $otherprofile['name'];
-	$n['profile_bio'] = $otherprofile['profile_bio'];
-	$n['profile_age'] = $ageInterval->y;
-	$distance = calculateDistance($lats, $longs,$otherprofile['lats'], $otherprofile['longs'], $apiKey);
-	$n['profile_distance'] = $distance.' KM';
-	$n['profile_images'] = explode('$;',$otherprofile['other_pic']);
-	$n['match_ratio'] = $matchRatio;
-	$n['is_verify'] = $otherprofile['is_verify'];
-	$n['height'] = $otherprofile['height'];
-	$rgoal = $dating->query("select * from relation_goal where id=".$otherprofile['relation_goal']."")->fetch_assoc();
-	$n['relation_title'] = $rgoal['title'];
-	$n['relation_subtitle'] = $rgoal['subtitle'];
-    $reli = $dating->query("select * from tbl_religion where id=".$otherprofile['religion']."")->fetch_assoc();
-	$n['religion_title'] = $reli['title'];
-	$in = array();
-	if (!empty($otherprofile['interest'])) {
-		$inte = $dating->query("select title,img from tbl_interest where id IN(".$otherprofile['interest'].")");
-		while($row = $inte->fetch_assoc())
-		{
-			$in[] = $row;
-		}
-	}
-	$n['interest_list'] = $in;
-	$lan = array();
-	if (!empty($otherprofile['language'])) {
-		$lang = $dating->query("select title,img from tbl_language where id IN(".$otherprofile['language'].")");
-		while($rows = $lang->fetch_assoc())
-		{
-			$lan[] = $rows;
-		}
-	}
-	$n['language_list'] = $lan;
-
-
-	
-$returnArr = array("ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Profile Information Get Successfully!!!","profileinfo"=>$n);	
-}
-echo json_encode($returnArr);

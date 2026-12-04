@@ -2,18 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 
 class Loream extends StatefulWidget {
-  String title;
-  String discription;
-  Loream({Key? key,required this.title,required this.discription}) : super(key: key);
+  final String title;
+  final String discription;
+  const Loream({super.key, required this.title, required this.discription});
+
   @override
   State<Loream> createState() => _LoreamState();
 }
 
 class _LoreamState extends State<Loream> {
-
-
   @override
   Widget build(BuildContext context) {
+    final content = widget.discription.trim();
+    final safeTitle = widget.title.trim().isEmpty ? 'Information' : widget.title.trim();
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
@@ -22,7 +24,9 @@ class _LoreamState extends State<Loream> {
         elevation: 0,
         leading: IconButton(
           onPressed: () {
-            Navigator.pop(context);
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            }
           },
           icon: Icon(
             Icons.arrow_back,
@@ -30,40 +34,34 @@ class _LoreamState extends State<Loream> {
           ),
         ),
         title: Text(
-         widget.title,
-          style: Theme.of(context).textTheme.bodyLarge
+          safeTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 18),
         ),
       ),
-      body: SizedBox(
-        height: MediaQuery.of(context).size.height,
-        width: MediaQuery.of(context).size.width,
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              SizedBox(height: MediaQuery.of(context).size.height / 30),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: MediaQuery.of(context).size.width / 20),
-                child: Column(children: [
-                  (widget.discription.isNotEmpty)
-                      ? HtmlWidget(
-                    widget.discription,
-                    textStyle: TextStyle(
-                        color: Theme.of(context).indicatorColor,
-                        fontSize: MediaQuery.of(context).size.height / 50,
-                        fontFamily: 'Gilroy Normal'),
-                  )
-                      : Text(
-                    "",
-                    style: TextStyle(
-                        color: Theme.of(context).indicatorColor,
-                        fontSize: MediaQuery.of(context).size.height / 50,
-                        fontFamily: 'Gilroy Normal'),
+      body: SafeArea(
+        child: content.isEmpty
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'This page has no content yet.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium,
                   ),
-                ]),
+                ),
+              )
+            : SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                child: HtmlWidget(
+                  content,
+                  textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontSize: 15,
+                        height: 1.5,
+                      ),
+                ),
               ),
-            ],
-          ),
-        ),
       ),
     );
   }

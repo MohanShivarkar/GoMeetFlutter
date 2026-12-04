@@ -7,6 +7,7 @@ import 'package:dating/core/config.dart';
 import 'package:dating/core/ui.dart';
 import 'package:dating/data/models/relationgoalmodel.dart';
 import 'package:dating/data/models/religionmodel.dart';
+import 'package:dating/presentation/firebase/chat_service.dart' show ChatServices;
 import 'package:dating/presentation/screens/other/editProfile/editprofile_provider.dart';
 import 'package:dating/presentation/widgets/main_button.dart';
 import 'package:dating/presentation/widgets/other_widget.dart';
@@ -37,6 +38,8 @@ class EditProfile extends StatefulWidget {
 }
 
 class _EditProfileState extends State<EditProfile> {
+  String? _initialLoadError;
+
   @override
   void initState() {
     super.initState();
@@ -44,25 +47,39 @@ class _EditProfileState extends State<EditProfile> {
     initeStatee();
   }
 
-  initeStatee(){
-    editProvider = Provider.of<EditProfileProvider>(context,listen: false);
-    editProvider.dataTransfer(context);
-    BlocProvider.of<OnbordingCubit>(context).religionApi().then((value) {
-      editProvider.valuInReligion(value.religionlist!);
-      BlocProvider.of<OnbordingCubit>(context).relationGoalListApi().then((value) {
-        editProvider.valuInrelationShip(value.goallist!);
-        BlocProvider.of<OnbordingCubit>(context).languagelistApi().then((value) {
-          editProvider.valuInLanguage(value.languagelist!);
-          BlocProvider.of<OnbordingCubit>(context).getInterestApi().then((value) {
-            editProvider.valuInIntrest(value.interestlist!);
-            BlocProvider.of<EditProfileCubit>(context).compeltDataTransfer();
-          });
-        });
-      });
+  Future<void> initeStatee() async {
+    setState(() {
+      _initialLoadError = null;
     });
-
-    print("++++:--  ${editProvider.ccode}");
-
+    editProvider = Provider.of<EditProfileProvider>(context, listen: false);
+    final onboarding = BlocProvider.of<OnbordingCubit>(context);
+    final editCubit = BlocProvider.of<EditProfileCubit>(context);
+    editCubit.loadingState();
+    try {
+      await editProvider.dataTransfer(context);
+      final results = await Future.wait([
+        onboarding.religionApi(),
+        onboarding.relationGoalListApi(),
+        onboarding.languagelistApi(),
+        onboarding.getInterestApi(),
+      ]);
+      if (!mounted) return;
+      final religionModel = results[0] as ReligionModel;
+      final goalModel = results[1] as RelationGoalModel;
+      final languageModel = results[2] as LanguageModel;
+      final interestModel = results[3] as InterestModel;
+      editProvider.valuInReligion(religionModel.religionlist ?? []);
+      editProvider.valuInrelationShip(goalModel.goallist ?? []);
+      editProvider.valuInLanguage(languageModel.languagelist ?? []);
+      editProvider.valuInIntrest(interestModel.interestlist ?? []);
+      editCubit.compeltDataTransfer();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _initialLoadError = 'Unable to load profile options. Check your connection and try again.';
+      });
+      editCubit.compeltDataTransfer();
+    }
   }
 
 
@@ -91,8 +108,12 @@ class _EditProfileState extends State<EditProfile> {
             bgColor: AppColors.appColor,titleColor: Colors.white,
               title: AppLocalizations.of(context)?.translate("Update") ?? "Update",
               onTap: () {
-
-              if(editProvider.mobileNumber.text.compareTo(Provider.of<HomeProvider>(context,listen: false).userlocalData.userLogin!.mobile!) != 0){
+              final cubitState = BlocProvider.of<EditProfileCubit>(context).state;
+              if (cubitState is EditInerLoadingState || cubitState is EditInnerLoadingState) {
+                return;
+              }
+              final savedMobile = Provider.of<HomeProvider>(context, listen: false).userlocalDataOrNull?.userLogin?.mobile ?? '';
+              if(editProvider.mobileNumber.text.compareTo(savedMobile) != 0){
 
 
                 if(onbordingCubit.smaTypeApiModel?.otpAuth == "Yes"){
@@ -288,6 +309,34 @@ class _EditProfileState extends State<EditProfile> {
               return Center(
                 child: CircularProgressIndicator(color: AppColors.appColor),
               );
+            } else if (_initialLoadError != null) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.cloud_off, size: 48, color: Colors.grey),
+                      const SizedBox(height: 12),
+                      Text(
+                        _initialLoadError!,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton(
+                        key: const Key('edit-profile-retry'),
+                        onPressed: initeStatee,
+                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.appColor),
+                        child: Text(
+                          AppLocalizations.of(context)?.translate("Retry") ?? "Retry",
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
             } else {
               return Stack(
                 alignment: Alignment.center,
@@ -317,10 +366,12 @@ class _EditProfileState extends State<EditProfile> {
                                           decoration: BoxDecoration(
                                               borderRadius:
                                               BorderRadius.circular(12),
-                                              image: DecorationImage(
-                                                  image: NetworkImage(
-                                                      "${Config.baseUrl}${editProvider.networkOldImage[a]}"),
-                                                  fit: BoxFit.cover)),
+                                                image: DecorationImage(
+                                                    image: NetworkImage(
+                                                        ChatServices.resolveAvatarUrl(
+                                                            editProvider.networkOldImage[a].toString(),
+                                                            Config.baseUrl)),
+                                                    fit: BoxFit.cover)),
                                         ),
                                         Positioned(
                                           top: -5,
@@ -389,13 +440,14 @@ class _EditProfileState extends State<EditProfile> {
                                         ),
                                       ],
                                     ),
+                                  if (editProvider.canAddMorePhotos)
                                   InkWell(
                                     onTap: () async {
                                       showModalBottomSheet(
                                         context: context,
                                         backgroundColor: Theme.of(context).cardColor,
                                         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-                                        builder: (context) => SafeArea(
+                                        builder: (sheetContext) => SafeArea(
                                           child: Padding(
                                             padding: const EdgeInsets.all(20),
                                             child: Column(
@@ -417,12 +469,10 @@ class _EditProfileState extends State<EditProfile> {
                                                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                                         ),
                                                         onPressed: () async {
-                                                          Navigator.pop(context);
-                                                          try {
-                                                            final XFile? image = await editProvider.picker.pickImage(source: ImageSource.gallery);
-                                                            if (image != null) editProvider.addNewImage(image);
-                                                          } catch (e) {
-                                                            Fluttertoast.showToast(msg: "Gallery: $e");
+                                                          Navigator.pop(sheetContext);
+                                                          final err = await editProvider.pickAndAddPhoto(ImageSource.gallery);
+                                                          if (err != null) {
+                                                            Fluttertoast.showToast(msg: err);
                                                           }
                                                         },
                                                         icon: const Icon(Icons.photo_library),
@@ -439,14 +489,10 @@ class _EditProfileState extends State<EditProfile> {
                                                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                                         ),
                                                         onPressed: () async {
-                                                          Navigator.pop(context);
-                                                          try {
-                                                            final XFile? image = await editProvider.picker.pickImage(
-                                                              source: kIsWeb ? ImageSource.gallery : ImageSource.camera,
-                                                            );
-                                                            if (image != null) editProvider.addNewImage(image);
-                                                          } catch (e) {
-                                                            Fluttertoast.showToast(msg: "Camera: $e");
+                                                          Navigator.pop(sheetContext);
+                                                          final err = await editProvider.pickAndAddPhoto(ImageSource.camera);
+                                                          if (err != null) {
+                                                            Fluttertoast.showToast(msg: err);
                                                           }
                                                         },
                                                         icon: const Icon(Icons.camera_alt),
@@ -525,7 +571,8 @@ class _EditProfileState extends State<EditProfile> {
                                     ? "assets/icons/eye-slash.svg"
                                     : "assets/icons/eye.svg",
                                 controller: editProvider.password,
-                                hintText: "Password"),traing: true),
+                                hintText: AppLocalizations.of(context)?.translate("Leave blank to keep current password") ??
+                                    "Leave blank to keep current password"),traing: true),
                             Column(
                               children: [
 
@@ -1927,8 +1974,13 @@ class _EditProfileState extends State<EditProfile> {
 
                   BlocBuilder<EditProfileCubit, EditProfileState>(
                     builder: (context, state){
-                    if(state is EditInnerLoadingState) {
-                      return CircularProgressIndicator(color: AppColors.appColor);
+                    if(state is EditInnerLoadingState || state is EditInerLoadingState) {
+                      return Container(
+                        color: Colors.black26,
+                        child: Center(
+                          child: CircularProgressIndicator(color: AppColors.appColor),
+                        ),
+                      );
                     }
                     return const SizedBox();
                   },)

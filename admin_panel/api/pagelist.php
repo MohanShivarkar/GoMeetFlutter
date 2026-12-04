@@ -1,31 +1,33 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
+<?php
+require dirname(__DIR__) . '/inc/Connection.php';
+require_once dirname(__DIR__) . '/inc/UserSafety.php';
 
-header('Content-type: text/json');
-$data = json_decode(file_get_contents('php://input'), true);
-$pol = array();
-$c = array();
-$sel = $dating->query("select * from tbl_page where status=1");
-while($row = $sel->fetch_assoc())
-{
-   
-		
-		$pol['title'] = $row['title'];
-		
-		$pol['description'] = $row['description'];
-		
-		
-		$c[] = $pol;
-	
-	
+header('Content-Type: application/json; charset=utf-8');
+
+try {
+    $rows = lc_rows(
+        $dating,
+        'SELECT id, title, description FROM tbl_page WHERE status = ? ORDER BY id ASC',
+        'i',
+        array(1)
+    );
+    $pages = array();
+    foreach ($rows as $row) {
+        $pages[] = array(
+            'title' => (string)($row['title'] ?? ''),
+            'description' => (string)($row['description'] ?? ''),
+        );
+    }
+    if (empty($pages)) {
+        lc_json_response(200, false, 'Pages Not Founded!', array(
+            'pagelist' => array(),
+        ));
+    }
+    lc_json_response(200, true, 'Pages List Founded!', array(
+        'pagelist' => $pages,
+    ));
+} catch (Throwable $exception) {
+    lc_json_response(500, false, 'Unable to load legal pages right now. Please try again.', array(
+        'pagelist' => array(),
+    ));
 }
-if(empty($c))
-{
-	$returnArr = array("pagelist"=>$c,"ResponseCode"=>"200","Result"=>"false","ResponseMsg"=>"Pages Not Founded!");
-}
-else 
-{
-$returnArr = array("pagelist"=>$c,"ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Pages List Founded!");
-}
-echo json_encode($returnArr);
-?>

@@ -1,8 +1,11 @@
 <?php 
 require dirname( dirname(__FILE__) ).'/inc/Connection.php';
 require dirname( dirname(__FILE__) ).'/inc/Gomeet.php';
-header('Content-type: text/json');
+require_once dirname( dirname(__FILE__) ).'/inc/SessionAuth.php';
+header('Content-Type: application/json; charset=utf-8');
 $data = json_decode(file_get_contents('php://input'), true);
+if (!is_array($data)) { $data = array(); }
+$data['uid'] = (string)lc_require_authenticated_uid($dating, $data['uid'] ?? null);
 if($data['uid'] == '')
 {
  $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went Wrong!");    

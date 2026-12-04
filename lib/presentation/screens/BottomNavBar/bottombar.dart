@@ -20,7 +20,11 @@ import 'package:provider/provider.dart';
 import '../../../Logic/cubits/Home_cubit/home_cubit.dart';
 import '../../../Logic/cubits/Home_cubit/homestate.dart';
 import '../../../core/config.dart';
+import '../../../core/push_notification_manager.dart';
+import '../../firebase/call_signal_helper.dart';
 import '../../firebase/chat_page.dart';
+import '../../firebase/chat_service.dart';
+import '../../firebase/chatting_provider.dart';
 import 'package:dating/core/web_call_helper.dart';
 
 class BottomBar extends StatefulWidget {
@@ -74,6 +78,7 @@ class _BottomBarState extends State<BottomBar> {
   Timer? _notificationDismissTimer;
   bool _isIncomingCallActive = false;
   String? _currentUserUid;
+  int _totalUnreadChatCount = 0;
 
   void _updateUserPresence(String uid, bool isOnline) {
     if (uid.isEmpty) return;
@@ -97,6 +102,7 @@ class _BottomBarState extends State<BottomBar> {
     _notificationOverlayEntry = null;
     _notificationDismissTimer?.cancel();
 
+    final avatarUrl = ChatServices.resolveAvatarUrl(senderPic, Config.baseUrl);
     final overlay = Overlay.of(context);
     final overlayEntry = OverlayEntry(
       builder: (ctx) => Positioned(
@@ -139,10 +145,11 @@ class _BottomBarState extends State<BottomBar> {
                   CircleAvatar(
                     radius: 22,
                     backgroundColor: const Color(0xFF128C7E),
-                    backgroundImage: senderPic.isNotEmpty
-                        ? NetworkImage(senderPic.startsWith("http") ? senderPic : "${Config.baseUrl}$senderPic")
+                    backgroundImage: avatarUrl.isNotEmpty
+                        ? NetworkImage(avatarUrl)
                         : null,
-                    child: senderPic.isEmpty
+                    onBackgroundImageError: avatarUrl.isNotEmpty ? (_, __) {} : null,
+                    child: avatarUrl.isEmpty
                         ? const Icon(Icons.person, color: Colors.white, size: 24)
                         : null,
                   ),
@@ -230,63 +237,90 @@ class _BottomBarState extends State<BottomBar> {
         .where("participants", arrayContains: uid)
         .snapshots()
         .listen((snapshot) {
+      final blocked = mounted
+          ? (Provider.of<ChattingProvider>(context, listen: false)
+                  .getblockListApi
+                  ?.blockedUids ??
+              const <String>{})
+          : const <String>{};
+
+      int unreadTotal = 0;
+      for (final doc in snapshot.docs) {
+        final docData = doc.data();
+        final otherUid = ChatServices.otherParticipantId(docData, uid);
+        if (otherUid.isEmpty || blocked.contains(otherUid)) continue;
+        unreadTotal += ChatServices.unreadCountForUser(docData, uid);
+      }
+      if (mounted && unreadTotal != _totalUnreadChatCount) {
+        setState(() {
+          _totalUnreadChatCount = unreadTotal;
+        });
+      }
+
       for (final change in snapshot.docChanges) {
         if (change.type == DocumentChangeType.added || change.type == DocumentChangeType.modified) {
           final data = change.doc.data();
           if (data == null) continue;
           final lastSender = (data["lastSender"] ?? "").toString();
+          if (lastSender.isEmpty || lastSender == uid || blocked.contains(lastSender)) {
+            continue;
+          }
           final lastMessage = (data["lastMessage"] ?? "").toString();
           final timestamp = data["timestamp"];
           final isDelivered = data["isDelivered"] == true;
           final isRead = data["isRead"] == true;
+          final inActiveChat = ChattingPage.activeChatUserId == lastSender;
 
-          if (lastSender.isNotEmpty && lastSender != uid) {
-            // 1. Recipient is active/logged in: Mark room and un-delivered messages as delivered
-            if (!isDelivered) {
-              change.doc.reference.update({"isDelivered": true}).catchError((_) {});
-              change.doc.reference
-                  .collection("message")
-                  .orderBy("timestamp", descending: true)
-                  .limit(10)
-                  .get()
-                  .then((msgs) {
-                for (var m in msgs.docs) {
-                  final mData = m.data();
-                  if ((mData["reciverId"] ?? mData["receiverId"] ?? "").toString() == uid && mData["isDelivered"] != true) {
-                    m.reference.update({"isDelivered": true}).catchError((_) {});
-                  }
+          // 1. Recipient is logged in on another screen: mark delivered.
+          //    Skip when already inside this chat so we don't race ChatServices'
+          //    atomic read+delivered transaction.
+          if (!isDelivered && !inActiveChat) {
+            change.doc.reference.update({"isDelivered": true}).catchError((_) {});
+            change.doc.reference
+                .collection("message")
+                .orderBy("timestamp", descending: true)
+                .limit(10)
+                .get()
+                .then((msgs) {
+              for (var m in msgs.docs) {
+                final mData = m.data();
+                if ((mData["reciverId"] ?? mData["receiverId"] ?? "").toString() == uid && mData["isDelivered"] != true) {
+                  m.reference.update({"isDelivered": true}).catchError((_) {});
                 }
-              }).catchError((_) {});
-            }
-
-            // 2. If message is fresh (< 25s) and user not currently inside that sender's chat
-            DateTime? msgTime;
-            if (timestamp is Timestamp) {
-              msgTime = timestamp.toDate();
-            }
-            final isRecent = msgTime != null && DateTime.now().difference(msgTime).inSeconds < 25;
-
-            if (isRecent && !isRead && ChattingPage.activeChatUserId != lastSender) {
-              String senderName = data["lastSenderName"] ?? "New Message";
-              String senderPic = "";
-              if (data["users"] is Map && data["users"][lastSender] is Map) {
-                senderName = (data["users"][lastSender]["name"] ?? senderName).toString();
-                senderPic = (data["users"][lastSender]["pic"] ?? "").toString();
               }
+            }).catchError((_) {});
+          }
 
-              _showWhatsAppNotificationBanner(
-                senderId: lastSender,
-                senderName: senderName,
-                senderPic: senderPic,
-                message: lastMessage,
-              );
-              final fullPic = senderPic.isNotEmpty ? (senderPic.startsWith("http") ? senderPic : "${Config.baseUrl}$senderPic") : "";
-              WebCallHelper.showWebNotification(
-                senderName,
-                lastMessage,
-                fullPic,
-              );
+          // 2. If message is fresh (< 25s) and user not currently inside that sender's chat
+          DateTime? msgTime;
+          if (timestamp is Timestamp) {
+            msgTime = timestamp.toDate();
+          }
+          final isRecent = msgTime != null && DateTime.now().difference(msgTime).inSeconds < 25;
+
+          if (isRecent && !isRead && !inActiveChat) {
+            String senderName = (data["lastSenderName"] ?? "New Message").toString();
+            String senderPic = "";
+            if (data["users"] is Map && data["users"][lastSender] is Map) {
+              final candidateName = (data["users"][lastSender]["name"] ?? "").toString().trim();
+              if (candidateName.isNotEmpty) {
+                senderName = candidateName;
+              }
+              senderPic = ChatServices.firstProfileImage(data["users"][lastSender]["pic"]?.toString());
             }
+
+            _showWhatsAppNotificationBanner(
+              senderId: lastSender,
+              senderName: senderName,
+              senderPic: senderPic,
+              message: lastMessage,
+            );
+            final fullPic = ChatServices.resolveAvatarUrl(senderPic, Config.baseUrl);
+            WebCallHelper.showWebNotification(
+              senderName,
+              lastMessage,
+              fullPic,
+            );
           }
         }
       }
@@ -305,41 +339,52 @@ class _BottomBarState extends State<BottomBar> {
         .listen((snapshot) {
       if (!mounted || snapshot.data() == null) return;
       final data = snapshot.data()!;
-      final status = data["status"]?.toString() ?? "";
-      if (status == "ringing" && !_isIncomingCallActive) {
-        _isIncomingCallActive = true;
-        WebCallHelper.playRingtone();
-        final cName = data["callerName"]?.toString() ?? "User";
-        final cPic = data["callerPic"]?.toString() ?? "";
-        final fullPic = cPic.isNotEmpty ? (cPic.startsWith("http") ? cPic : "${Config.baseUrl}$cPic") : "";
-        WebCallHelper.showWebNotification(
-          "Incoming ${data["callType"] == "audio" ? "Audio" : "Video"} Call",
-          "Call from $cName. Tap to answer.",
-          fullPic,
-        );
-        navigatorKey.currentState?.push(
-          MaterialPageRoute(
-            builder: (ctx) => PickUpCall(
-              userData: {
-                "id": data["callerId"]?.toString() ?? "",
-                "name": data["callerName"]?.toString() ?? "User",
-                "senderName": data["callerName"]?.toString() ?? "User",
-                "propic": data["callerPic"]?.toString() ?? "",
-                "Audio": data["channel"]?.toString() ?? "",
-                "vcId": data["channel"]?.toString() ?? "",
-              },
-              isAudio: data["callType"] == "audio",
-            ),
-          ),
-        ).then((_) {
-          WebCallHelper.stopRingtone();
-          _isIncomingCallActive = false;
-          FirebaseFirestore.instance
-              .collection("user_calls")
-              .doc(uid)
-              .set({"status": "idle"}, SetOptions(merge: true));
-        });
+      final blocked = Provider.of<ChattingProvider>(context, listen: false)
+              .getblockListApi
+              ?.blockedUids ??
+          const <String>{};
+      if (!CallSignalHelper.shouldAcceptIncomingCall(
+        data: data,
+        myUid: uid,
+        blockedUids: blocked,
+        isAlreadyInCall: _isIncomingCallActive,
+      )) {
+        return;
       }
+
+      _isIncomingCallActive = true;
+      WebCallHelper.playRingtone();
+      final cName = (data["callerName"] ?? "User").toString();
+      final cPic = ChatServices.firstProfileImage(data["callerPic"]?.toString());
+      final fullPic = ChatServices.resolveAvatarUrl(cPic, Config.baseUrl);
+      WebCallHelper.showWebNotification(
+        "Incoming ${data["callType"] == "audio" ? "Audio" : "Video"} Call",
+        "Call from $cName. Tap to answer.",
+        fullPic,
+      );
+      navigatorKey.currentState?.push(
+        MaterialPageRoute(
+          builder: (ctx) => PickUpCall(
+            userData: {
+              "id": data["callerId"]?.toString() ?? "",
+              "name": cName,
+              "senderName": cName,
+              "propic": cPic,
+              "Audio": data["channel"]?.toString() ?? "",
+              "vcId": data["channel"]?.toString() ?? "",
+            },
+            isAudio: data["callType"] == "audio",
+          ),
+        ),
+      ).then((_) {
+        WebCallHelper.stopRingtone();
+        _isIncomingCallActive = false;
+        FirebaseFirestore.instance
+            .collection("user_calls")
+            .doc(uid)
+            .set({"status": "idle"}, SetOptions(merge: true))
+            .catchError((_) {});
+      });
     });
   }
 
@@ -366,31 +411,35 @@ class _BottomBarState extends State<BottomBar> {
       }
       final homeProv = Provider.of<HomeProvider>(context, listen: false);
       homeProv.setSelectPage(0);
-      String uid = (homeProv.uid ?? "").toString();
-      if (uid.isEmpty && homeProv.userlocalData.userLogin?.id != null) {
-        uid = homeProv.userlocalData.userLogin!.id.toString();
-      }
+      String uid = (homeProv.uid ?? homeProv.userlocalDataOrNull?.userLogin?.id ?? "").toString();
       if (uid.isNotEmpty) {
         _currentUserUid = uid;
         WebCallHelper.trackUserPresence(uid);
         _updateUserPresence(uid, true);
         _listenForCalls(uid);
         _listenForIncomingMessages(uid);
+        unawaited(PushNotificationManager.instance.syncTokenForUser(uid));
+        PushNotificationManager.instance.consumePendingNavigation();
         _heartbeatTimer?.cancel();
         _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) {
           _updateUserPresence(uid, true);
         });
       } else {
         Preferences.fetchUserDetails().then((raw) {
-          if (raw.isNotEmpty) {
+          if (raw.isNotEmpty && mounted) {
             try {
               final userModel = userModelFromJson(raw);
               final fetchedId = (userModel.userLogin?.id ?? "").toString();
               if (fetchedId.isNotEmpty) {
                 _currentUserUid = fetchedId;
+                homeProv.uid = fetchedId;
+                homeProv.userlocalData = userModel;
+                WebCallHelper.trackUserPresence(fetchedId);
                 _updateUserPresence(fetchedId, true);
                 _listenForCalls(fetchedId);
                 _listenForIncomingMessages(fetchedId);
+                unawaited(PushNotificationManager.instance.syncTokenForUser(fetchedId));
+                PushNotificationManager.instance.consumePendingNavigation();
                 _heartbeatTimer?.cancel();
                 _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) {
                   _updateUserPresence(fetchedId, true);
@@ -456,10 +505,10 @@ class _BottomBarState extends State<BottomBar> {
                                            color: homeProvider.selectPageIndex == index ? AppColors.white : Colors.transparent,
                                          shape: BoxShape.circle,
                                        ),
-                                        child: Column(
-                                          mainAxisAlignment: MainAxisAlignment.center,
+                                        child: Stack(
+                                          clipBehavior: Clip.none,
+                                          alignment: Alignment.center,
                                           children: [
-
                                             SvgPicture.asset(
                                               homeProvider.selectPageIndex == index ? bottomItemsIconsfill[index] : bottomItemsIcons[index],
                                               width: 22,
@@ -468,7 +517,29 @@ class _BottomBarState extends State<BottomBar> {
                                                   ? AppColors.appColor
                                                   : AppColors.white,
                                             ),
-
+                                            if (index == 3 && _totalUnreadChatCount > 0)
+                                              Positioned(
+                                                top: 4,
+                                                right: 12,
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                                                  decoration: BoxDecoration(
+                                                    color: AppColors.appColor,
+                                                    borderRadius: BorderRadius.circular(10),
+                                                    border: Border.all(color: const Color(0xff27262B), width: 1.5),
+                                                  ),
+                                                  child: Text(
+                                                    _totalUnreadChatCount > 99 ? '99+' : '$_totalUnreadChatCount',
+                                                    textAlign: TextAlign.center,
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 9,
+                                                      fontWeight: FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
                                           ],
                                         ),
                                       ));

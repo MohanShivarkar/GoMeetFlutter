@@ -1,7 +1,5 @@
-import 'dart:ui';
 import 'package:dating/Logic/cubits/match_cubit/match_cubit.dart';
 import 'package:dating/Logic/cubits/match_cubit/match_states.dart';
-import 'package:dating/core/config.dart';
 import 'package:dating/core/ui.dart';
 import 'package:dating/data/models/favoritelistmodel.dart';
 import 'package:dating/data/models/newmatchmodel.dart';
@@ -10,6 +8,7 @@ import 'package:dating/presentation/screens/BottomNavBar/homeProvider/homeprovie
 import 'package:dating/presentation/screens/BottomNavBar/match/matchprovider.dart';
 import 'package:dating/presentation/screens/other/likeMatch/like_match.dart';
 import 'package:dating/presentation/screens/other/likeMatch/likematch_provider.dart';
+import 'package:dating/presentation/widgets/profile_match_card.dart';
 import 'package:dating/presentation/widgets/sizeboxx.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -42,6 +41,59 @@ class _BrowesPage extends State<BrowesPage> {
     matchProvider.matchInit(context);
   }
 
+  bool _actionInProgress = false;
+
+  Future<void> _saveProfileAction({
+    required String profileId,
+    required String action,
+    required dynamic profile,
+  }) async {
+    if (_actionInProgress) {
+      return;
+    }
+
+    final uid = (Provider.of<HomeProvider>(context, listen: false).uid ?? '')
+        .toString();
+    if (uid.isEmpty) {
+      Fluttertoast.showToast(msg: 'Your session is unavailable. Please sign in again.');
+      return;
+    }
+
+    _actionInProgress = true;
+    try {
+      final result = await BlocProvider.of<MatchCubit>(context, listen: false)
+          .profileLikeDislikeApi(
+        uid: uid,
+        proId: profileId,
+        action: action,
+      );
+      if (!mounted) {
+        return;
+      }
+      if (!result.success) {
+        if (result.message.isNotEmpty) {
+          Fluttertoast.showToast(msg: result.message);
+        }
+        return;
+      }
+
+      await matchProvider.callAllApi(context);
+      if (!mounted) {
+        return;
+      }
+
+      if (action == 'LIKE' && result.matchCreated) {
+        final likeMatchProvider =
+            Provider.of<LikeMatchProvider>(context, listen: false);
+        likeMatchProvider.updateList([profile]);
+        likeMatchProvider.updateIsHome(false);
+        await Navigator.pushNamed(context, LikeMatchScreen.likeMatchScreenRoute);
+      }
+    } finally {
+      _actionInProgress = false;
+    }
+  }
+
   bool ontapvarable = false;
 
   @override
@@ -50,7 +102,7 @@ class _BrowesPage extends State<BrowesPage> {
     return Scaffold(
       appBar: appbarr(context, AppLocalizations.of(context)?.translate("Explore") ?? "Explore"),
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body:  BlocConsumer<MatchCubit, MatchStates>(
+      body: BlocBuilder<MatchCubit, MatchStates>(
         builder: (context, state) {
           print("****${errorloader}");
           if (state is MatchCompleteState) {
@@ -148,210 +200,185 @@ class _BrowesPage extends State<BrowesPage> {
                 ],
               ),
             );
+          } else if (state is MatchErrorState) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      state.error,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      onPressed: () => matchProvider.callAllApi(context),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
           } else {
             return Center(
               child: CircularProgressIndicator(color: AppColors.appColor),
             );
           }
         },
-        listener: (context, state) {
-          if (state is MatchErrorState) {
-            Fluttertoast.showToast(msg: state.error);
-          }
-        },
       ),
     );
   }
 
+  Future<void> _openProfileDetail({
+    required String profileId,
+    required String status,
+  }) async {
+    if (ontapvarable || profileId.trim().isEmpty) {
+      return;
+    }
+    ontapvarable = true;
+    try {
+      final lat = Provider.of<OnBordingProvider>(context, listen: false).lat;
+      final long = Provider.of<OnBordingProvider>(context, listen: false).long;
+      final detailProvider = Provider.of<DetailProvider>(context, listen: false);
+      detailProvider.updateIsMatch(true);
+      detailProvider.status = status;
+      await detailProvider.detailsApi(
+        uid: Provider.of<HomeProvider>(context, listen: false).uid ?? "",
+        lat: lat?.toString() ?? "",
+        long: long?.toString() ?? "",
+        profileId: profileId,
+      );
+      if (!mounted) return;
+      await Navigator.pushNamed(context, DetailScreen.detailScreenRoute);
+      if (mounted) {
+        matchProvider.callAllApi(context);
+      }
+    } catch (_) {
+      if (mounted) {
+        Fluttertoast.showToast(msg: 'Unable to load profile details. Please try again.');
+      }
+    } finally {
+      ontapvarable = false;
+      if (mounted) {
+        setState(() {});
+      }
+    }
+  }
+
   Widget newMatch(NewMatchModel newMatchModel) {
-    return newMatchModel.profilelist!.isEmpty
+    final profiles = newMatchModel.profilelist ?? const <Profilelist>[];
+    return profiles.isEmpty
         ? notFoundPage()
         : Expanded(
             child: GridView.builder(
               shrinkWrap: true,
-              padding: const EdgeInsets.symmetric(horizontal: 15),
-              itemCount: newMatchModel.profilelist!.length,
+              padding: const EdgeInsets.fromLTRB(15, 0, 15, 96),
+              itemCount: profiles.length,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  mainAxisExtent: 250),
+                crossAxisCount: 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                mainAxisExtent: 250,
+              ),
               itemBuilder: (context, index) {
-                Profilelist data = newMatchModel.profilelist![index];
-                return ClipRRect(
-                  borderRadius:
-                      const BorderRadius.vertical(bottom: Radius.circular(30)),
-                  child: InkWell(
-                    onTap: () {
+                final data = profiles[index];
+                return ProfileMatchCard(
+                  name: data.profileName ?? '',
+                  age: data.profileAge,
+                  bio: data.profileBio ?? '',
+                  distance: data.profileDistance ?? '',
+                  matchRatio: data.matchRatio,
+                  images: data.profileImages,
+                  onTap: () => _openProfileDetail(
+                    profileId: data.profileId ?? '',
+                    status: '1',
+                  ),
+                );
+              },
+            ),
+          );
+  }
 
-                      if(ontapvarable){
-                        return;
-                      }else{
-                        ontapvarable = true;
-                      }
-
-                      var lat = Provider.of<OnBordingProvider>(context, listen: false).lat;
-                      var long = Provider.of<OnBordingProvider>(context, listen: false).long;
-                      Provider.of<DetailProvider>(context, listen: false).updateIsMatch(true);
-                      Provider.of<DetailProvider>(context, listen: false).status = "1";
-                      Provider.of<DetailProvider>(context, listen: false)
-                          .detailsApi(
-                              uid: Provider.of<HomeProvider>(context, listen: false).uid ?? "",
-                              lat: lat.toString(),
-                              long: long.toString(),
-                              profileId: data.profileId ?? ''
-                      )
-                          .then((value) {
-                        Navigator.pushNamed(
-                          context,
-                          DetailScreen.detailScreenRoute,
-                        ).then((value) {
-                          matchProvider.callAllApi(context);
-                        });
-                        ontapvarable = false;
-                        setState(() {
-
-                        });
-                      });
-                    },
-                    child: Stack(
-                      alignment: Alignment.topCenter,
+  Widget likeMe(LikeMeModel likeMeModel) {
+    final profiles = likeMeModel.likemelist ?? const <Likemelist>[];
+    return profiles.isEmpty
+        ? notFoundPage()
+        : Expanded(
+            child: ListView.separated(
+              separatorBuilder: (context, index) => const SizedBox(height: 12),
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(15, 0, 15, 96),
+              itemCount: profiles.length,
+              scrollDirection: Axis.vertical,
+              itemBuilder: (context, index) {
+                final data = profiles[index];
+                return SizedBox(
+                  height: 250,
+                  child: ProfileMatchCard(
+                    name: data.profileName ?? '',
+                    age: data.profileAge,
+                    bio: data.profileBio ?? '',
+                    distance: data.profileDistance ?? '',
+                    matchRatio: data.matchRatio,
+                    images: data.profileImages,
+                    wideLayout: true,
+                    onTap: () => _openProfileDetail(
+                      profileId: data.profileId ?? '',
+                      status: '2',
+                    ),
+                    trailingActions: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          decoration: BoxDecoration(
-                              image: DecorationImage(
-                                  image: NetworkImage(
-                                      "${Config.baseUrl}${data.profileImages!.first}"),
-                                  fit: BoxFit.cover),
-                              border: Border.all(
-                                  color: AppColors.appColor, width: 4),
-                              borderRadius: BorderRadius.circular(30),
-                              color: AppColors.greyLight),
-                        ),
-                        SvgPicture.asset("assets/Image/Rectangle.svg",
-                            fit: BoxFit.fitWidth,
-                            colorFilter: ColorFilter.mode(
-                                AppColors.appColor.withOpacity(0.8),
-                                BlendMode.srcIn)),
-                        Container(
-                          height: 30,
-                          width: 80,
-                          decoration: BoxDecoration(
-                              color: AppColors.appColor,
-                              borderRadius: const BorderRadius.vertical(
-                                  bottom: Radius.circular(15))),
-                          child: Center(
-                            child: RichText(
-                                text: TextSpan(children: [
-                              TextSpan(
-                                text:
-                                    "${data.matchRatio.toString().split(".").first}% ",
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall!
-                                    .copyWith(
-                                        color: AppColors.white, fontSize: 12),
-                              ),
-                              TextSpan(
-                                text: AppLocalizations.of(context)?.translate("Match") ?? "Match",
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall!
-                                    .copyWith(
-                                        color: AppColors.white, fontSize: 12),
-                              ),
-                            ])),
+                        InkWell(
+                          onTap: () => _saveProfileAction(
+                            profileId: data.profileId ?? '',
+                            action: 'UNLIKE',
+                            profile: data,
                           ),
-                        ),
-                        Positioned(
-                          bottom: data.profileBio.toString().toUpperCase().isEmpty ? 40 : 80,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              alignment: Alignment.center,
-                              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-                              decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.4),
-                                  borderRadius: BorderRadius.circular(20)),
-                              child: BackdropFilter(
-                                filter: ImageFilter.blur(
-                                    sigmaX: 10, sigmaY: 10),
-                                child: RichText(
-                                    text: TextSpan(children: [
-                                      TextSpan(
-                                        text: "${data.profileDistance} ",
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium!.copyWith(
-                                            color: Colors.white,
-                                            fontSize: 12),
-                                      ),
-                                      TextSpan(
-                                        text: AppLocalizations.of(context)?.translate("Away") ?? "Away",
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium!
-                                            .copyWith(
-                                            color: Colors.white,
-                                            fontSize: 12),
-                                      ),
-                                    ])),
-
+                          child: Container(
+                            height: 48,
+                            width: 48,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withOpacity(0.28),
+                            ),
+                            child: Center(
+                              child: SvgPicture.asset(
+                                "assets/icons/times.svg",
+                                colorFilter: const ColorFilter.mode(
+                                  Colors.white,
+                                  BlendMode.srcIn,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                        Positioned(
-                          bottom: 0,
+                        const SizedBox(width: 10),
+                        InkWell(
+                          onTap: () => _saveProfileAction(
+                            profileId: data.profileId ?? '',
+                            action: 'LIKE',
+                            profile: data,
+                          ),
                           child: Container(
-                            width: MediaQuery.of(context).size.width /2 ,
-                            padding: const EdgeInsets.symmetric(horizontal: 15),
-                            child: Column(
-                              children: [
-
-
-
-
-                                const SizedBox(
-                                  height: 10,
+                            height: 48,
+                            width: 48,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.appColor,
+                            ),
+                            child: Center(
+                              child: SvgPicture.asset(
+                                "assets/icons/Heart-fill1.svg",
+                                colorFilter: const ColorFilter.mode(
+                                  Colors.white,
+                                  BlendMode.srcIn,
                                 ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                                  child: Text(
-                                     "${data.profileName.toString()},${data.profileAge}",
-                                     style: Theme.of(context)
-                                         .textTheme
-                                         .bodyLarge!
-                                         .copyWith(
-                                         color: Colors.white,
-                                         fontWeight: FontWeight.w800,
-                                         fontSize: 15),
-                                     maxLines: 1,
-                                     overflow: TextOverflow.ellipsis),
-                                ),
-                               const SizedBox(
-                                 height: 3,
-                               ),
-                                data.profileBio.toString().toUpperCase().isEmpty ? const SizedBox() : Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                                  child: Text(
-                                     data.profileBio.toString().toUpperCase(),
-                                     style: Theme.of(context)
-                                         .textTheme
-                                         .bodySmall!
-                                         .copyWith(
-                                         color: Colors.white,
-                                         wordSpacing: 2,
-                                         fontSize: 12),
-                                     maxLines: 2,
-                                     textAlign: TextAlign.center,
-                                     overflow: TextOverflow.ellipsis
-                                                                 ),
-                                ),
-                               const SizedBox(
-                                 height: 15,
-                               ),
-                              ],
+                                height: 24,
+                                width: 24,
+                              ),
                             ),
                           ),
                         ),
@@ -364,635 +391,67 @@ class _BrowesPage extends State<BrowesPage> {
           );
   }
 
-  Widget likeMe(LikeMeModel likeMeModel) {
-    return likeMeModel.likemelist!.isEmpty
-        ? notFoundPage()
-        : Expanded(
-      child: ListView.separated(
-        // physics: const NeverScrollableScrollPhysics(),
-        separatorBuilder: (context, index) {
-          return const SizedBox(
-            height: 10,
-          );
-        },
-        shrinkWrap: true,
-        padding: const EdgeInsets.symmetric(horizontal: 15),
-        itemCount: likeMeModel.likemelist!.length,
-        scrollDirection: Axis.vertical,
-        itemBuilder: (context, index) {
-          Likemelist data = likeMeModel.likemelist![index];
-          return SizedBox(
-            height: 250,
-            child: InkWell(
-              onTap: () {
-
-                if(ontapvarable){
-                  return;
-                }else{
-                  ontapvarable = true;
-                }
-
-                var lat =
-                    Provider.of<OnBordingProvider>(context, listen: false)
-                        .lat;
-                var long =
-                    Provider.of<OnBordingProvider>(context, listen: false)
-                        .long;
-                Provider.of<DetailProvider>(context, listen: false)
-                    .updateIsMatch(true);
-                Provider.of<DetailProvider>(context, listen: false)
-                    .status = "2";
-                Provider.of<DetailProvider>(context, listen: false)
-                    .detailsApi(
-                    uid: Provider.of<HomeProvider>(context,
-                        listen: false)
-                        .uid ??
-                        "",
-                    lat: lat.toString(),
-                    long: long.toString(),
-                    profileId: data.profileId ?? '');
-
-                Navigator.pushNamed(
-                  context,
-                  DetailScreen.detailScreenRoute,
-                ).then((value) {
-                  matchProvider.callAllApi(context);
-                });
-                ontapvarable = false;
-                setState(() {
-
-                });
-              },
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(30)),
-                child: Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                          image: DecorationImage(
-                              image: NetworkImage(
-                                  "${Config.baseUrl}${data.profileImages!.first}"),
-                              fit: BoxFit.cover),
-                          border: Border.all(
-                              color: AppColors.appColor, width: 4),
-                          borderRadius: BorderRadius.circular(30),
-                          color: AppColors.greyLight),
-                    ),
-                    SvgPicture.asset("assets/Image/Rectangle.svg",
-                        fit: BoxFit.cover,
-                        colorFilter: ColorFilter.mode(
-                            AppColors.appColor, BlendMode.srcIn)),
-                    Positioned(
-                      right: 35,
-                      child: Container(
-                        height: 30,
-                        width: 80,
-                        decoration: BoxDecoration(
-                            color: AppColors.appColor,
-                            borderRadius: const BorderRadius.vertical(
-                                bottom: Radius.circular(15))),
-                        child: Center(
-                          child: RichText(text: TextSpan(children: [
-                            TextSpan(text: "${data.matchRatio.toString().split(".").first}% ",style: Theme.of(context)
-                                .textTheme
-                                .bodySmall!
-                                .copyWith(color: AppColors.white, fontSize: 12),),
-                            TextSpan(text: AppLocalizations.of(context)?.translate("Match") ?? "Match",style: Theme.of(context)
-                                .textTheme
-                                .bodySmall!
-                                .copyWith(color: AppColors.white, fontSize: 12),),
-                          ])),),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 0,
-                      child: SizedBox(
-                        width: MediaQuery.of(context).size.width,
-                        child: Column(
-                          children: [
-                            Row(
-                              crossAxisAlignment:
-                              CrossAxisAlignment.center,
-                              children: [
-                                const Spacer(),
-                                Expanded(
-                                  flex: 7,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                    CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                          "${data.profileName.toString()},${data.profileAge}",
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodyLarge!
-                                              .copyWith(
-                                              color: Colors.white,
-                                              fontWeight:
-                                              FontWeight.w800,
-                                              fontSize: 15),
-                                          maxLines: 1,
-                                          overflow:
-                                          TextOverflow.ellipsis),
-                                      const SizedBox(
-                                        height: 5,
-                                      ),
-                                      Text(
-                                          data.profileBio
-                                              .toString()
-                                              .toUpperCase(),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall!
-                                              .copyWith(
-                                              color: Colors.white,
-                                              wordSpacing: 2,
-                                              fontSize: 12),
-                                          maxLines: 1,
-                                          overflow:
-                                          TextOverflow.ellipsis),
-                                      const SizedBox(
-                                        height: 10,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const Spacer(),
-                                InkWell(
-                                  onTap: () {
-                                    BlocProvider.of<MatchCubit>(context)
-                                        .profileLikeDislikeApi(
-                                        uid:
-                                        Provider.of<HomeProvider>(
-                                            context,
-                                            listen: false)
-                                            .uid,
-                                        proId: data.profileId!,
-                                        action: AppLocalizations.of(context)?.translate("UNLIKE") ?? "UNLIKE")
-                                        .then((value) {
-                                      matchProvider.callAllApi(context);
-                                    });
-                                  },
-                                  child: Container(
-                                    height: 50,
-                                    width: 50,
-                                    decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: Colors.white
-                                            .withOpacity(0.3)),
-                                    child: Center(
-                                        child: SvgPicture.asset(
-                                          "assets/icons/times.svg",
-                                          colorFilter: const ColorFilter.mode(
-                                              Colors.white, BlendMode.srcIn),
-                                        )),
-                                  ),
-                                ),
-                                const SizedBox(
-                                  width: 10,
-                                ),
-                                InkWell(
-                                  onTap: () {
-                                    BlocProvider.of<MatchCubit>(context)
-                                        .profileLikeDislikeApi(
-                                        uid:
-                                        Provider.of<HomeProvider>(
-                                            context,
-                                            listen: false)
-                                            .uid,
-                                        proId: data.profileId!,
-                                        action: AppLocalizations.of(context)?.translate("LIKE") ?? "LIKE")
-                                        .then((value) {
-                                      if (value == "true") {
-                                        matchProvider.callAllApi(context);
-                                        Provider.of<LikeMatchProvider>(
-                                            context,
-                                            listen: false)
-                                            .updateIsHome(false);
-                                        Provider.of<LikeMatchProvider>(
-                                            context,
-                                            listen: false)
-                                            .likeMatchData
-                                            .add(data);
-                                        Navigator.pushNamed(
-                                            context,
-                                            LikeMatchScreen
-                                                .likeMatchScreenRoute);
-                                      }
-                                    });
-                                  },
-                                  child: Container(
-                                    height: 50,
-                                    width: 50,
-                                    decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: AppColors.appColor),
-                                    child: Center(
-                                        child: SvgPicture.asset(
-                                          "assets/icons/Heart-fill1.svg",
-                                          colorFilter: const ColorFilter.mode(
-                                              Colors.white, BlendMode.srcIn),
-                                          height: 25,
-                                          width: 25,
-                                        )),
-                                  ),
-                                ),
-                                const Spacer(),
-                              ],
-                            ),
-                            const SizedBox(
-                              height: 10,
-                            )
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   Widget favourite(FavlistModel favListModel) {
-    return favListModel.favlist!.isEmpty
-        ? notFoundPage()
-        : Expanded(
-      child: GridView.builder(
-        shrinkWrap: true,
-        // physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 15),
-        itemCount: favListModel.favlist!.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            mainAxisExtent: 250
-        ),
-        itemBuilder: (context, index) {
-          Favlist data = favListModel.favlist![index];
-          return ClipRRect(
-            borderRadius:
-            const BorderRadius.vertical(bottom: Radius.circular(30)),
-            child: InkWell(
-              onTap: () {
-
-
-                if(ontapvarable){
-                  return;
-                }else{
-                  ontapvarable = true;
-                }
-
-                var lat =
-                    Provider.of<OnBordingProvider>(context, listen: false)
-                        .lat;
-                var long =
-                    Provider.of<OnBordingProvider>(context, listen: false)
-                        .long;
-                Provider.of<DetailProvider>(context, listen: false)
-                    .updateIsMatch(true);
-                Provider.of<DetailProvider>(context, listen: false)
-                    .status = "3";
-                Provider.of<DetailProvider>(context, listen: false)
-                    .detailsApi(uid: Provider.of<HomeProvider>(context, listen: false).uid ?? "",
-                    lat: lat.toString(),
-                    long: long.toString(),
-                    profileId: data.profileId ?? '')
-                    .then((value) {
-                  Navigator.pushNamed(
-                    context,
-                    DetailScreen.detailScreenRoute,
-                  ).then((value) {
-                    matchProvider.callAllApi(context);
-                  });
-                  ontapvarable = false;
-                  setState(() {
-
-                  });
-                });
-              },
-              child: Stack(
-                alignment: Alignment.topCenter,
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                        image: DecorationImage(
-                            image: NetworkImage(
-                                "${Config.baseUrl}${data.profileImages!.first}"),
-                            fit: BoxFit.cover),
-                        border: Border.all(
-                            color: AppColors.appColor, width: 4),
-                        borderRadius: BorderRadius.circular(30),
-                        color: AppColors.greyLight),
-                  ),
-                  SvgPicture.asset("assets/Image/Rectangle.svg",
-                      fit: BoxFit.fitWidth,
-                      colorFilter: ColorFilter.mode(
-                          AppColors.appColor.withOpacity(0.8),
-                          BlendMode.srcIn)),
-                  Container(
-                    height: 30,
-                    width: 80,
-                    decoration: BoxDecoration(
-                        color: AppColors.appColor,
-                        borderRadius: const BorderRadius.vertical(
-                            bottom: Radius.circular(15))),
-                    child: Center(
-                      child: RichText(text: TextSpan(children: [
-                        TextSpan(text: "${data.matchRatio.toString().split(".").first}% ",style: Theme.of(context)
-                            .textTheme
-                            .bodySmall!
-                            .copyWith(color: AppColors.white, fontSize: 12),),
-                        // TextSpan(text: "Match".tr,style: Theme.of(context)
-                        TextSpan(text: AppLocalizations.of(context)?.translate("Match") ?? "Match",style: Theme.of(context)
-                            .textTheme
-                            .bodySmall!
-                            .copyWith(color: AppColors.white, fontSize: 12),),
-                      ])),),
-                  ),
-                  Positioned(
-                    bottom: 80,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 6, horizontal: 12),
-                        decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.4),
-                            borderRadius: BorderRadius.circular(20)),
-                        child: BackdropFilter(
-                            filter: ImageFilter.blur(
-                                sigmaX: 10, sigmaY: 10),
-                            child: RichText(text: TextSpan(children: [
-                              TextSpan(text: "${data.profileDistance} ",style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium!
-                                  .copyWith(
-                                  color: Colors.white,
-                                  fontSize: 12),),
-                              TextSpan(text: AppLocalizations.of(context)?.translate("Away") ?? "Away",style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium!
-                                  .copyWith(
-                                  color: Colors.white,
-                                  fontSize: 12),),
-                            ]))
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    child: Container(
-                      width: MediaQuery.of(context).size.width /2 ,
-                      padding: const EdgeInsets.symmetric(horizontal: 15),
-                      child: Column(
-                        children: [
-
-                          const SizedBox(
-                            height: 10,
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                            child: Text(
-                                "${data.profileName.toString()},${data.profileAge}",
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyLarge!
-                                    .copyWith(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 15),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis),
-                          ),
-                          const SizedBox(
-                            height: 5,
-                          ),
-                          Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8.0),
-                              child: Text(
-                                  data.profileBio.toString().toUpperCase(),
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall!
-                                      .copyWith(
-                                      color: Colors.white,
-                                      wordSpacing: 2,
-                                      fontSize: 12),
-                                  maxLines: 2,
-                                  textAlign: TextAlign.center,
-                                  overflow: TextOverflow.ellipsis)),
-                          const SizedBox(
-                            height: 15,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget passed(PassedModel passedModel) {
-    return passedModel.passedlist!.isEmpty
+    final profiles = favListModel.favlist ?? const <Favlist>[];
+    return profiles.isEmpty
         ? notFoundPage()
         : Expanded(
             child: GridView.builder(
               shrinkWrap: true,
-              padding: const EdgeInsets.symmetric(horizontal: 15),
-              itemCount: passedModel.passedlist!.length,
+              padding: const EdgeInsets.fromLTRB(15, 0, 15, 96),
+              itemCount: profiles.length,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  mainAxisExtent: 250),
+                crossAxisCount: 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                mainAxisExtent: 250,
+              ),
               itemBuilder: (context, index) {
-                Passedlist data = passedModel.passedlist![index];
-                return ClipRRect(
-                  borderRadius:
-                      const BorderRadius.vertical(bottom: Radius.circular(30)),
-                  child: InkWell(
-                    onTap: () {
+                final data = profiles[index];
+                return ProfileMatchCard(
+                  name: data.profileName ?? '',
+                  age: data.profileAge,
+                  bio: data.profileBio ?? '',
+                  distance: data.profileDistance ?? '',
+                  matchRatio: data.matchRatio,
+                  images: data.profileImages,
+                  onTap: () => _openProfileDetail(
+                    profileId: data.profileId ?? '',
+                    status: '3',
+                  ),
+                );
+              },
+            ),
+          );
+  }
 
-                      if(ontapvarable){
-                        return;
-                      }else{
-                        ontapvarable = true;
-                      }
-
-                      var lat =
-                          Provider.of<OnBordingProvider>(context, listen: false)
-                              .lat;
-                      var long =
-                          Provider.of<OnBordingProvider>(context, listen: false)
-                              .long;
-                      Provider.of<DetailProvider>(context, listen: false)
-                          .updateIsMatch(true);
-                      Provider.of<DetailProvider>(context, listen: false)
-                          .status = "4";
-                      Provider.of<DetailProvider>(context, listen: false)
-                          .detailsApi(
-                              uid: Provider.of<HomeProvider>(context,
-                                          listen: false)
-                                      .uid ??
-                                  "",
-                              lat: lat.toString(),
-                              long: long.toString(),
-                              profileId: data.profileId ?? '')
-                          .then((value) {
-                        Navigator.pushNamed(
-                          context,
-                          DetailScreen.detailScreenRoute,
-                        ).then((value) {
-                          matchProvider.callAllApi(context);
-                        });
-                        ontapvarable = false;
-                        setState(() {
-
-                        });
-                      });
-                    },
-                    child: Stack(
-                      alignment: Alignment.topCenter,
-                      children: [
-                        Container(
-                          decoration: BoxDecoration(
-                              image: DecorationImage(
-                                  image: NetworkImage(
-                                      "${Config.baseUrl}${data.profileImages!.first}"),
-                                  fit: BoxFit.cover),
-                              border: Border.all(
-                                  color: AppColors.appColor, width: 4),
-                              borderRadius: BorderRadius.circular(30),
-                              color: AppColors.greyLight),
-                        ),
-                        SvgPicture.asset("assets/Image/Rectangle.svg",
-                            fit: BoxFit.fitWidth,
-                            colorFilter: ColorFilter.mode(
-                                AppColors.appColor.withOpacity(0.8),
-                                BlendMode.srcIn)),
-                        Container(
-                          height: 30,
-                          width: 80,
-                          decoration: BoxDecoration(
-                              color: AppColors.appColor,
-                              borderRadius: const BorderRadius.vertical(
-                                  bottom: Radius.circular(15))),
-                          child: Center(
-                              child: RichText(text: TextSpan(children: [
-                                TextSpan(text: "${data.matchRatio.toString().split(".").first}% ",style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall!
-                                    .copyWith(color: AppColors.white, fontSize: 12),),
-                                TextSpan(text: AppLocalizations.of(context)?.translate("Match") ?? "Match",style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall!
-                                    .copyWith(color: AppColors.white, fontSize: 12),),
-                              ])),
-
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 80,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              alignment: Alignment.center,
-                              padding: const EdgeInsets.symmetric(
-                                  vertical: 6, horizontal: 12),
-                              decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.4),
-                                  borderRadius: BorderRadius.circular(20)),
-                              child: BackdropFilter(
-                                filter: ImageFilter.blur(
-                                    sigmaX: 10, sigmaY: 10),
-                                child: RichText(text: TextSpan(children: [
-                                  TextSpan(text: "${data.profileDistance} ",style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium!
-                                      .copyWith(
-                                      color: Colors.white,
-                                      fontSize: 12),),
-                                  TextSpan(text: AppLocalizations.of(context)?.translate("Away") ?? "Away",style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium!
-                                      .copyWith(
-                                      color: Colors.white,
-                                      fontSize: 12),),
-                                ])),
-                          
-                          
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 0,
-                          child: Container(
-                            width: MediaQuery.of(context).size.width /2 ,
-                            padding: const EdgeInsets.symmetric(horizontal: 15),
-                            child: Column(
-                              children: [
-                            
-                                const SizedBox(
-                                  height: 10,
-                                ),
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 8.0),
-                                  child: Text(
-                                      "${data.profileName.toString()},${data.profileAge}",
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyLarge!
-                                          .copyWith(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 15),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis),
-                                ),
-                                const SizedBox(
-                                  height: 5,
-                                ),
-                                Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8.0),
-                                    child: Text(
-                                        data.profileBio.toString().toUpperCase(),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall!
-                                            .copyWith(
-                                                color: Colors.white,
-                                                wordSpacing: 2,
-                                                fontSize: 12),
-                                        maxLines: 2,
-                                        textAlign: TextAlign.center,
-                                        overflow: TextOverflow.ellipsis)),
-                                const SizedBox(
-                                  height: 15,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+  Widget passed(PassedModel passedModel) {
+    final profiles = passedModel.passedlist ?? const <Passedlist>[];
+    return profiles.isEmpty
+        ? notFoundPage()
+        : Expanded(
+            child: GridView.builder(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(15, 0, 15, 96),
+              itemCount: profiles.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                mainAxisExtent: 250,
+              ),
+              itemBuilder: (context, index) {
+                final data = profiles[index];
+                return ProfileMatchCard(
+                  name: data.profileName ?? '',
+                  age: data.profileAge,
+                  bio: data.profileBio ?? '',
+                  distance: data.profileDistance ?? '',
+                  matchRatio: data.matchRatio,
+                  images: data.profileImages,
+                  onTap: () => _openProfileDetail(
+                    profileId: data.profileId ?? '',
+                    status: '4',
                   ),
                 );
               },

@@ -43,6 +43,30 @@ class _PlanDetilsState extends State<PlanDetils> {
       BlocBuilder<HomePageCubit,HomePageStates>(
         builder: (context, state){
            if(state is HomeCompleteState){
+            final plan = state.homeData.plandata;
+            final dividerColor = Theme.of(context).dividerTheme.color ?? Theme.of(context).dividerColor;
+            if (plan == null) {
+              return SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(15.0),
+                  child: Column(
+                    children: [
+                      const Row(
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        children: [BackButtons()],
+                      ),
+                      const Spacer(),
+                      Text(
+                        AppLocalizations.of(context)?.translate("No active membership details available.") ?? "No active membership details available.",
+                        style: Theme.of(context).textTheme.bodyMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                      const Spacer(),
+                    ],
+                  ),
+                ),
+              );
+            }
             return SafeArea(
               child: SingleChildScrollView(
                 child: Padding(
@@ -72,7 +96,13 @@ class _PlanDetilsState extends State<PlanDetils> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text(state.homeData.plandata!.planDescription.toString(),style: Theme.of(context).textTheme.bodyMedium),
+                                Flexible(
+                                  child: Text(
+                                    (plan.planDescription ?? '').toString(),
+                                    style: Theme.of(context).textTheme.bodyMedium,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -85,7 +115,7 @@ class _PlanDetilsState extends State<PlanDetils> {
                                   color: AppColors.appColor,
                                   borderRadius: BorderRadius.circular(20)
                               ),
-                              child: Text(state.homeData.plandata!.planTitle.toString(),style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: AppColors.white),),
+                              child: Text((plan.planTitle ?? '').toString(),style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: AppColors.white),),
                             ),
                           ),
                 
@@ -96,35 +126,35 @@ class _PlanDetilsState extends State<PlanDetils> {
                           children: [
                         Text(AppLocalizations.of(context)?.translate("Payment method") ?? "Payment method",style: Theme.of(context).textTheme.bodySmall),
                         const Spacer(),
-                        Text(state.homeData.plandata!.pName.toString(),style: Theme.of(context).textTheme.bodyMedium),
+                        Text((plan.pName ?? '-').toString(),style: Theme.of(context).textTheme.bodyMedium),
                       ]),
                       const SizedBox(height: 10,),
                       Row(
                           children: [
                             Text(AppLocalizations.of(context)?.translate("transaction id") ?? "transaction id",style: Theme.of(context).textTheme.bodySmall),
                             const Spacer(),
-                            Text(state.homeData.plandata!.transId.toString(),style: Theme.of(context).textTheme.bodyMedium),
+                            Text((plan.transId ?? '-').toString(),style: Theme.of(context).textTheme.bodyMedium),
                           ]),
-                      Divider(height: 20,color: Theme.of(context).dividerTheme.color!,),
+                      Divider(height: 20,color: dividerColor,),
                       Row(
                           children: [
                             Text(AppLocalizations.of(context)?.translate("Date of Purchase") ?? "Date of Purchase",style: Theme.of(context).textTheme.bodySmall),
                             const Spacer(),
-                            Text(state.homeData.plandata!.planStartDate.toString().split(' ').first,style: Theme.of(context).textTheme.bodyMedium),
+                            Text((plan.planStartDate ?? '-').toString().split(' ').first,style: Theme.of(context).textTheme.bodyMedium),
                           ]),
                       const SizedBox(height: 10,),
                       Row(
                           children: [
                             Text(AppLocalizations.of(context)?.translate("Date of Expiry") ?? "Date of Expiry",style: Theme.of(context).textTheme.bodySmall),
                             const Spacer(),
-                            Text(state.homeData.plandata!.planEndDate.toString().split(' ').first,style: Theme.of(context).textTheme.bodyMedium),
+                            Text((plan.planEndDate ?? '-').toString().split(' ').first,style: Theme.of(context).textTheme.bodyMedium),
                           ]),
-                      Divider(height: 20,color: Theme.of(context).dividerTheme.color!,),
+                      Divider(height: 20,color: dividerColor,),
                       Row(
                           children: [
                             Text(AppLocalizations.of(context)?.translate("Membership Amount") ?? "Membership Amount",style: Theme.of(context).textTheme.bodySmall),
                             const Spacer(),
-                            Text( "${Provider.of<HomeProvider>(context,listen: false).currency}${state.homeData.plandata!.amount.toString()}",style: Theme.of(context).textTheme.bodyMedium),
+                            Text( "${Provider.of<HomeProvider>(context,listen: false).currency}${(plan.amount ?? '0').toString()}",style: Theme.of(context).textTheme.bodyMedium),
                           ]),
                 
                     ],

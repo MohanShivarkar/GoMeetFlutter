@@ -88,9 +88,17 @@ class _CreatStepsState extends State<CreatSteps> {
       },
       child: Scaffold(
         floatingActionButton: FloatingActionButton(
-            onPressed: () {
+            onPressed: () async {
 
               if (onBordingProvider.name.text.isNotEmpty && onBordingProvider.email.text.isNotEmpty && onBordingProvider.password.text.isNotEmpty && onBordingProvider.stepsCount == 0) {
+                await onBordingProvider.requestLocationIfAvailable();
+                if (!mounted) return;
+                if (onBordingProvider.lat == null ||
+                    onBordingProvider.long == null) {
+                  Fluttertoast.showToast(
+                    msg: "Location unavailable. You can continue without it; distance results will be hidden.",
+                  );
+                }
                 onBordingProvider.updatestepsCount(1);
               } else if (onBordingProvider.mobileNumber.text.isNotEmpty && onBordingProvider.stepsCount == 1) {
 
@@ -325,8 +333,8 @@ class _CreatStepsState extends State<CreatSteps> {
                         password: onBordingProvider.password.text,
                         refCode: onBordingProvider.referelCode.text,
                         gender: onBordingProvider.maleFemaleOther(onBordingProvider.select),
-                        lat: onBordingProvider.lat.toString(),
-                        long: onBordingProvider.long.toString(),
+                        lat: onBordingProvider.lat?.toString() ?? "",
+                        long: onBordingProvider.long?.toString() ?? "",
                         religon: onBordingProvider.selectReligion.toString(),
                         images: onBordingProvider.images,context: context)
                     .then((value) {
@@ -348,8 +356,8 @@ class _CreatStepsState extends State<CreatSteps> {
                         onBordingProvider.password.text = "";
                         onBordingProvider.referelCode.text = "";
                         onBordingProvider.select = -1;
-                        onBordingProvider.lat = 0.0;
-                        onBordingProvider.long = 0.0;
+                        onBordingProvider.lat = null;
+                        onBordingProvider.long = null;
                         onBordingProvider.selectReligion = -1;
                         onBordingProvider.images = [];
                         Fluttertoast.showToast(msg: value.responseMsg.toString());

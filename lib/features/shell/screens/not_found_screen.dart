@@ -1,12 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
-/// Graceful 404 screen.
-///
-/// Used as [GoRouter.errorBuilder] for unmatched routes.
-/// Does not duplicate a Scaffold if already inside a ShellRoute that
-/// provides one — in that case, wrap the [body] content in your shell's
-/// Scaffold instead and remove the one here.
+/// Graceful 404 screen for unmatched routes in the active Navigator shell.
 class NotFoundScreen extends StatelessWidget {
   const NotFoundScreen({super.key});
 
@@ -54,7 +48,9 @@ class NotFoundScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 36),
                 ElevatedButton(
-                  onPressed: () => context.go('/'),
+                  onPressed: () {
+                    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+                  },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFFFF4458),
                     foregroundColor: Colors.white,

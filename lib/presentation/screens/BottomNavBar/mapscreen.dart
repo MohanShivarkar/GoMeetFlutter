@@ -48,24 +48,33 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void initState() {
+    super.initState();
     // fun();
     homeProvider = Provider.of<HomeProvider>(context, listen: false);
+    if (!homeProvider.hasLocation) {
+      return;
+    }
     homeProvider.loadDataFrorMap(context).then((value) {
-      fun();
-      setState(() {
-
-      });
+      if (!mounted) return;
+      if (homeProvider.mapModelLoaded &&
+          homeProvider.mapModel.profilelist?.isNotEmpty == true) {
+        fun();
+      }
+      setState(() {});
     },);
     print("++++++++++ return screen ++++++++++");
-
-    super.initState();
   }
 
 
   fun(){
+    if (!homeProvider.mapModelLoaded ||
+        homeProvider.mapModel.profilelist?.isNotEmpty != true) {
+      return;
+    }
     setState(() {
     Future.delayed(
       const Duration(seconds: 1),() {
+      if (!mounted) return;
       updateMarker(context: context,profileuimage: "assets/icons/Pin.png",id: homeProvider.mapModel.profilelist![0].profileId,lat1: double.parse(homeProvider.mapModel.profilelist![0].profileLat.toString()),long1: double.parse(homeProvider.mapModel.profilelist![0].profileLongs.toString()),title: homeProvider.mapModel.profilelist![0].profileName,subTitle: homeProvider.mapModel.profilelist![0].profileBio);
     },);
     });
@@ -74,10 +83,73 @@ class _MapScreenState extends State<MapScreen> {
 
   bool ontapvarable = false;
 
+  Future<void> _retryLocation() async {
+    final onboardingProvider =
+        Provider.of<OnBordingProvider>(context, listen: false);
+    await onboardingProvider.requestLocationIfAvailable();
+    if (!mounted) return;
+
+    final lat = onboardingProvider.lat;
+    final long = onboardingProvider.long;
+    if (lat == null || long == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Location is still unavailable.")),
+      );
+      return;
+    }
+
+    homeProvider.lat = lat;
+    homeProvider.long = long;
+    await homeProvider.loadDataFrorMap(context);
+    if (!mounted) return;
+    if (homeProvider.mapModelLoaded &&
+        homeProvider.mapModel.profilelist?.isNotEmpty == true) {
+      fun();
+    }
+    setState(() {});
+  }
+
 
   @override
   Widget build(BuildContext context) {
     homeProvider = Provider.of<HomeProvider>(context);
+    if (!homeProvider.hasLocation) {
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    "Location is unavailable. Enable location access to use map search.",
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: _retryLocation,
+                    child: const Text("Retry location"),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (!homeProvider.isLoading && !homeProvider.mapModelLoaded) {
+      return const Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Text(
+              "Map profiles could not be loaded. Please try again.",
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: homeProvider.isLoading
@@ -278,9 +350,6 @@ class _MapScreenState extends State<MapScreen> {
                                         SharedPreferences prefs = await SharedPreferences.getInstance();
                                         prefs.setDouble("rediuse", homeProvider.radius);
 
-                                        var lat = Provider.of<OnBordingProvider>(context, listen: false).lat;
-                                        var long = Provider.of<OnBordingProvider>(context, listen: false).long;
-
                                         homeProvider.updateisEdit();
 
                                         homeProvider.mapDataList.removeWhere((element) {
@@ -296,8 +365,8 @@ class _MapScreenState extends State<MapScreen> {
 
                                         homeProvider.mapData(
                                             uid: homeProvider.userlocalData.userLogin!.id.toString(),
-                                            lat: lat.toString(),
-                                            long: long.toString(),
+                                            lat: homeProvider.lat.toString(),
+                                            long: homeProvider.long.toString(),
                                             radius: redises.toString(),
                                         );
 

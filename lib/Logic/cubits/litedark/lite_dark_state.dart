@@ -4,11 +4,11 @@ import '../../../core/ui.dart';
 
 class ThemeState {
   final ThemeData themeData;
+  final bool isDark;
 
-  ThemeState(this.themeData);
+  const ThemeState(this.themeData, {required this.isDark});
 
-  static ThemeState get darkTheme => ThemeState(Themes.darkTheme);
+  static ThemeState get darkTheme => ThemeState(Themes.darkTheme, isDark: true);
 
-  static ThemeState get lightTheme => ThemeState(Themes.defaultTheme);
-
+  static ThemeState get lightTheme => ThemeState(Themes.defaultTheme, isDark: false);
 }

@@ -1,113 +1,148 @@
 <?php
 require dirname(dirname(__FILE__)) . '/inc/Connection.php';
-require dirname(dirname(__FILE__)) . '/inc/Gomeet.php';
-header('Content-type: text/json');
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-define('BASE_PATH', dirname(dirname(__FILE__)));
-define('IMAGE_PATH', '/images/other_pic/');
+require_once dirname(dirname(__FILE__)) . '/inc/ProfileMedia.php';
+require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
+header('Content-Type: application/json');
 
-function processFileUploads($prefix, $count, $url) {
-    $targetPath = BASE_PATH . $url;
-    $uploadedFiles = [];
+$authSession = lc_require_authenticated_session($dating, $_POST['uid'] ?? null);
+$uid = $authSession['uid'];
+$name = trim(strip_tags((string)($_POST['name'] ?? '')));
+$email = trim(strip_tags((string)($_POST['email'] ?? '')));
+$mobile = trim(strip_tags((string)($_POST['mobile'] ?? '')));
+$submittedPassword = strip_tags((string)($_POST['password'] ?? ''));
+$ccode = lc_normalize_ccode($_POST['ccode'] ?? '');
 
-    for ($i = 0; $i < $count; $i++) {
-        $newName = uniqid() . date('YmdHis') . mt_rand() . '.jpg';
-        $fileUrl = $url . $newName;
+if ($name === '' || $email === '' || $mobile === '' || $ccode === '') {
+    lc_json_response(422, false, 'Name, email, mobile number, and country code are required.');
+}
+if ($submittedPassword !== '' && strlen($submittedPassword) < 6) {
+    lc_json_response(422, false, 'Password must be at least 6 characters.');
+}
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    lc_json_response(422, false, 'Please enter a valid email address.');
+}
 
-        // Remove leading '/' from each file URL
-        $fileUrl = ltrim($fileUrl, '/');
+$newlySavedFiles = array();
 
-        $uploadedFiles[] = $fileUrl;
+try {
+    $existing = lc_require_active_user($dating, $uid);
 
-        // Move uploaded file and check for errors
-        if (!move_uploaded_file($_FILES[$prefix . $i]['tmp_name'], $targetPath . $newName)) {
-            // Handle upload error here (e.g., provide feedback to the user)
+    $dupMobile = lc_row($dating, 'SELECT id FROM tbl_user WHERE mobile = ? AND id <> ? LIMIT 1', 'si', array($mobile, $uid));
+    if ($dupMobile !== null) {
+        lc_json_response(409, false, 'Mobile Number Already Used!');
+    }
+    $dupEmail = lc_row($dating, 'SELECT id FROM tbl_user WHERE email = ? AND id <> ? LIMIT 1', 'si', array($email, $uid));
+    if ($dupEmail !== null) {
+        lc_json_response(409, false, 'Email Address Already Used!');
+    }
+
+    $previousImages = lc_profile_images($existing);
+    if (!empty($existing['profile_pic'])) {
+        $previousImages[] = trim((string)$existing['profile_pic']);
+    }
+    $previousImages = array_values(array_unique(array_filter($previousImages)));
+
+    $keptImages = lc_sanitize_kept_images($_POST['imlist'] ?? '', $existing);
+    $uploadCount = isset($_POST['size']) && is_numeric($_POST['size']) ? max(0, (int)$_POST['size']) : 0;
+    if (count($keptImages) + $uploadCount > LC_MAX_PROFILE_PHOTOS) {
+        lc_json_response(422, false, 'You can have at most ' . LC_MAX_PROFILE_PHOTOS . ' profile photos.');
+    }
+
+    $newlySavedFiles = lc_save_uploaded_other_pics($_FILES, $uploadCount, LC_MAX_PROFILE_PHOTOS - count($keptImages));
+    $finalImages = array_values(array_unique(array_merge($keptImages, $newlySavedFiles)));
+    if (empty($finalImages)) {
+        lc_json_response(422, false, 'Please keep or upload at least one profile photo.');
+    }
+
+    $otherPicStr = implode('$;', $finalImages);
+    $existingProfilePic = trim((string)($existing['profile_pic'] ?? ''));
+    $profilePic = ($existingProfilePic !== '' && in_array($existingProfilePic, $finalImages, true))
+        ? $existingProfilePic
+        : $finalImages[0];
+
+    $rawGender = strtoupper(trim((string)($_POST['gender'] ?? '')));
+    $gender = in_array($rawGender, array('MALE', 'FEMALE', 'OTHER'), true)
+        ? $rawGender
+        : (string)$existing['gender'];
+
+    $rawSearchPref = strtoupper(trim((string)($_POST['search_preference'] ?? '')));
+    $searchPreference = in_array($rawSearchPref, array('MALE', 'FEMALE', 'BOTH', 'OTHER'), true)
+        ? $rawSearchPref
+        : (string)$existing['search_preference'];
+
+    $birthDate = lc_normalize_birth_date($_POST['birth_date'] ?? '', $existing['birth_date']);
+    $radiusSearch = isset($_POST['radius_search']) && is_numeric($_POST['radius_search'])
+        ? (string)max(0, min(500, (float)$_POST['radius_search']))
+        : (string)$existing['radius_search'];
+
+    $relationGoal = isset($_POST['relation_goal']) && is_numeric($_POST['relation_goal']) && (int)$_POST['relation_goal'] > 0
+        ? (int)$_POST['relation_goal']
+        : (int)$existing['relation_goal'];
+    $religion = isset($_POST['religion']) && is_numeric($_POST['religion']) && (int)$_POST['religion'] > 0
+        ? (int)$_POST['religion']
+        : (int)$existing['religion'];
+
+    $profileBio = trim(strip_tags((string)($_POST['profile_bio'] ?? '')));
+    $height = trim(strip_tags((string)($_POST['height'] ?? '')));
+    $interest = trim(strip_tags((string)($_POST['interest'] ?? '')));
+    $language = trim(strip_tags((string)($_POST['language'] ?? '')));
+
+    $coords = lc_coordinates($_POST['lats'] ?? null, $_POST['longs'] ?? null);
+    $lats = $coords !== null ? (string)$coords[0] : '';
+    $longs = $coords !== null ? (string)$coords[1] : '';
+
+    $passwordChanged = ($submittedPassword !== '' && !hash_equals((string)$existing['password'], $submittedPassword));
+    $password = $submittedPassword !== '' ? $submittedPassword : (string)$existing['password'];
+
+    $stmt = lc_statement(
+        $dating,
+        'UPDATE tbl_user SET name = ?, password = ?, email = ?, mobile = ?, ccode = ?, gender = ?,
+            lats = ?, longs = ?, birth_date = ?, search_preference = ?, radius_search = ?,
+            relation_goal = ?, interest = ?, language = ?, religion = ?, other_pic = ?,
+            profile_pic = ?, profile_bio = ?, height = ?
+         WHERE id = ? AND status = 1',
+        'sssssssssssississssi',
+        array(
+            $name, $password, $email, $mobile, $ccode, $gender,
+            $lats, $longs, $birthDate, $searchPreference, $radiusSearch,
+            $relationGoal, $interest, $language, $religion, $otherPicStr,
+            $profilePic, $profileBio, $height, $uid,
+        )
+    );
+    $stmt->close();
+
+    if ($passwordChanged) {
+        lc_revoke_all_user_sessions($dating, $uid, $authSession['session_id']);
+    }
+
+    // Clean up photos removed by the user (only if unreferenced by any user).
+    $removedImages = array_values(array_diff($previousImages, $finalImages));
+    if (!empty($removedImages)) {
+        try {
+            lc_remove_uploaded_media($dating, $removedImages);
+        } catch (Throwable $cleanupErr) {
+            error_log('Profile media cleanup failed: ' . $cleanupErr->getMessage());
         }
     }
 
-    return $uploadedFiles;
-}
-
-if ($_POST['name'] == '' or $_POST['email'] == '' or $_POST['mobile'] == '' or $_POST['password'] == '' or $_POST['ccode'] == '') {
-    $returnArr = ["ResponseCode" => "401", "Result" => "false", "ResponseMsg" => "Something Went Wrong!"];
-} else {
-    $name = strip_tags(mysqli_real_escape_string($dating, $_POST['name']));
-    $email = strip_tags(mysqli_real_escape_string($dating, $_POST['email']));
-    $mobile = strip_tags(mysqli_real_escape_string($dating, $_POST['mobile']));
-    $ccode = strip_tags(mysqli_real_escape_string($dating, $_POST['ccode']));
-    $birth_date = strip_tags(mysqli_real_escape_string($dating, $_POST['birth_date']));
-    $search_preference = strip_tags(mysqli_real_escape_string($dating, $_POST['search_preference']));
-    $radius_search = strip_tags(mysqli_real_escape_string($dating, $_POST['radius_search']));
-    $relation_goal = strip_tags(mysqli_real_escape_string($dating, $_POST['relation_goal']));
-    $profile_bio = strip_tags(mysqli_real_escape_string($dating, $_POST['profile_bio']));
-    $interest = $_POST['interest'];
-	$height = $_POST['height'];
-    $language = $_POST['language'];
-    $password = strip_tags(mysqli_real_escape_string($dating, $_POST['password']));
-    $gender = strip_tags(mysqli_real_escape_string($dating, $_POST['gender']));
-    $lats = $_POST['lats'];
-    $longs = $_POST['longs'];
-    $religion = $_POST['religion'];
-    $uid = $_POST['uid'];
-    $imlist = $_POST['imlist'];
-    $size = isset($_POST['size']) ? (int) $_POST['size'] : 0;
-    $checkmob = $dating->query("select * from tbl_user where mobile=" . $mobile . " and id!=" . $uid . "");
-    $checkemail = $dating->query("select * from tbl_user where email='" . $email . "' and id!=" . $uid . "");
-
-    if ($checkmob->num_rows != 0) {
-        $returnArr = ["ResponseCode" => "401", "Result" => "false", "ResponseMsg" => "Mobile Number Already Used!"];
-    } elseif ($checkemail->num_rows != 0) {
-        $returnArr = ["ResponseCode" => "401", "Result" => "false", "ResponseMsg" => "Email Address Already Used!"];
-    } else {
-        if ($size > 0) {
-            // Process single file uploads
-            $uploadedFiles = processFileUploads('otherpic', $size, IMAGE_PATH);
-            $multifile = implode('$;', $uploadedFiles);
+    $updatedUser = lc_user($dating, $uid);
+    lc_json_response(200, true, 'Profile Update Successfully!', array('UserLogin' => lc_sanitize_user_for_client($updatedUser)));
+} catch (InvalidArgumentException $exception) {
+    foreach ($newlySavedFiles as $rel) {
+        $abs = dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
+        if (is_file($abs)) {
+            @unlink($abs);
         }
-
-        $imageList = '';
-        if (empty($_FILES['otherpic0']['name'][0]) && $imlist != "0") {
-            // No new image was uploaded, and there are existing images
-            $imageList = $imlist;
-        } elseif (empty($_FILES['otherpic0']['name'][0]) && $imlist == "0") {
-            // No new image was uploaded, and there are no existing images
-            $imageList = $imlist;
-        } elseif ($imlist == "0") {
-            // New images were uploaded, and there are no existing images
-            $imageList = $multifile;
-        } else {
-            // New images were uploaded, and there are existing images
-            $imageList = $imlist . '$;' . $multifile;
-        }
-
-        $table = "tbl_user";
-        $field = [
-            'name' => $name,
-            'password' => $password,
-            'email' => $email,
-            'mobile' => $mobile,
-            'ccode' => $ccode,
-            'gender' => $gender,
-            'lats' => $lats,
-            'longs' => $longs,
-            'birth_date' => $birth_date,
-            'search_preference' => $search_preference,
-            'radius_search' => $radius_search,
-            'relation_goal' => $relation_goal,
-            'interest' => $interest,
-            'language' => $language,
-            'religion' => $religion,
-            'other_pic' => $imageList,
-            'profile_bio' => $profile_bio,
-			'height'=>$height
-        ];
-        $where = "where id=" . $uid . "";
-        $h = new Gomeet($dating);
-        $check = $h->datingupdateData_Api($field, $table, $where);
-		$c = $dating->query("select * from tbl_user where id=".$uid."")->fetch_assoc();
-  $returnArr = array("UserLogin"=>$c,"ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Profile Update Successfully!");
     }
+    $code = $exception->getMessage() === 'User is unavailable.' ? 404 : 422;
+    lc_json_response($code, false, $exception->getMessage());
+} catch (Throwable $exception) {
+    foreach ($newlySavedFiles as $rel) {
+        $abs = dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
+        if (is_file($abs)) {
+            @unlink($abs);
+        }
+    }
+    error_log('Edit profile failed: ' . $exception->getMessage());
+    lc_json_response(500, false, 'Unable to update your profile. Please try again.');
 }
-echo json_encode($returnArr);

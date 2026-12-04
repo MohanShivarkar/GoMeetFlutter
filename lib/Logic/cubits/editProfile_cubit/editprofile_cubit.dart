@@ -1,8 +1,11 @@
 
 
 import 'package:dating/Logic/cubits/editProfile_cubit/editprofile_state.dart';
+import 'package:dating/core/api_result.dart';
 import 'package:dating/features/auth/services/phone_auth_web_service.dart';
+import 'package:dating/platform/camera/profile_photo_validator.dart';
 import 'package:dating/presentation/firebase/auth_firebase.dart';
+import 'package:dating/presentation/firebase/chat_service.dart' show ChatServices;
 import 'package:dating/presentation/screens/BottomNavBar/homeProvider/homeprovier.dart';
 import 'package:dating/presentation/screens/other/editProfile/editprofile_provider.dart';
 import 'package:dio/dio.dart';
@@ -10,6 +13,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../../core/api.dart';
 import '../../../core/config.dart';
@@ -75,7 +79,12 @@ class EditProfileCubit extends Cubit<EditProfileState> {
 
 
 
-  Future<UserModel> updateUserData({
+  static String normalizeCountryCode(String raw) {
+    final cleaned = raw.trim().replaceFirst(RegExp(r'^\++'), '');
+    return cleaned.isEmpty ? '' : '+$cleaned';
+  }
+
+  Future<UserModel?> updateUserData({
     required String name,
     required String email,
     required String mobile,
@@ -97,20 +106,21 @@ class EditProfileCubit extends Cubit<EditProfileState> {
     required String height,
     required List images,
     required bool isOtp,
-    context
+    required BuildContext context,
   }) async {
+    if (state is EditInerLoadingState) return null;
     emit(EditInerLoadingState());
     try {
-      FormData formData = FormData.fromMap({
-        'name': name,
-        'email': email,
-        'mobile': mobile,
-        'ccode': "+$ccode",
-        'birth_date': bday,
+      final map = <String, dynamic>{
+        'name': name.trim(),
+        'email': email.trim(),
+        'mobile': mobile.trim(),
+        'ccode': normalizeCountryCode(ccode),
+        'birth_date': bday.trim(),
         'search_preference': searchPreference,
         'radius_search': rediusSearch,
         'relation_goal': relationGoal,
-        'profile_bio': profileBio,
+        'profile_bio': profileBio.trim(),
         'interest': intrest,
         'language': language,
         'password': password,
@@ -121,38 +131,92 @@ class EditProfileCubit extends Cubit<EditProfileState> {
         'uid': uid,
         'religion': religon,
         'size': images.length,
-        'height': height,
-         for (int a = 0; a < images.length; a++)
-          'otherpic$a': await MultipartFile.fromFile(images[a].path, filename: images[a].path.split('/').last)
-      });
+        'height': height.trim(),
+      };
 
-      Response response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.editProfile}", data: formData);
-
-      if (response.statusCode == 200) {
-        if (response.data["Result"] == "true") {
-          emit(EditComplete());
-          Preferences.saveUserDetails(response.data);
-          Provider.of<FirebaseAuthService>(context,listen: false).singInAndStoreData(email: response.data["UserLogin"]["email"], uid: response.data["UserLogin"]["id"],number: response.data["UserLogin"]["mobile"],name: response.data["UserLogin"]["name"], proPicPath: response.data["UserLogin"]["other_pic"].toString().split("\$;").first);
-          Provider.of<HomeProvider>(context,listen: false).localData(context);
-          Provider.of<EditProfileProvider>(context,listen: false).dataTransfer(context);
-          Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
-          if(isOtp){
-            Navigator.pop(context);
+      for (int a = 0; a < images.length; a++) {
+        final item = images[a];
+        if (kIsWeb || item is XFile) {
+          final xfile = item as XFile;
+          final bytes = await xfile.readAsBytes();
+          final validationError = ProfilePhotoValidator.validateBytes(bytes);
+          if (validationError != null) {
+            emit(EditErrorState(validationError));
+            return null;
           }
-          Navigator.pop(context);
-
-          return UserModel.fromJson(response.data);
+          map['otherpic$a'] = MultipartFile.fromBytes(
+            bytes,
+            filename: ProfilePhotoValidator.safeUploadFilename(xfile.name, bytes, a),
+          );
         } else {
-          emit(EditErrorState(response.data["ResponseMsg"]));
-          return UserModel.fromJson(response.data);
+          map['otherpic$a'] = await MultipartFile.fromFile(
+            item.path,
+            filename: item.path.split('/').last,
+          );
         }
-      } else {
-        emit(EditErrorState(response.data["ResponseMsg"]));
-        return UserModel.fromJson(response.data);
       }
+
+      final formData = FormData.fromMap(map);
+      final response = await _api.sendRequest.post(
+        "${Config.baseUrlApi}${Config.editProfile}",
+        data: formData,
+      );
+      final result = ApiActionResult.fromResponseData(
+        response.data,
+        fallback: 'Unable to update your profile. Please try again.',
+      );
+
+      if (!result.success) {
+        emit(EditErrorState(result.message));
+        return null;
+      }
+
+      await Preferences.saveUserDetails(result.data);
+      final userLogin = result.data["UserLogin"];
+      if (context.mounted && userLogin is Map) {
+        final firstPic = ChatServices.firstProfileImage(
+          (userLogin["profile_pic"] ?? userLogin["other_pic"])?.toString(),
+        );
+        try {
+          await Provider.of<FirebaseAuthService>(context, listen: false)
+              .singInAndStoreData(
+                email: (userLogin["email"] ?? '').toString(),
+                uid: (userLogin["id"] ?? uid).toString(),
+                number: (userLogin["mobile"] ?? '').toString(),
+                name: (userLogin["name"] ?? '').toString(),
+                proPicPath: firstPic,
+              )
+              .timeout(const Duration(seconds: 4));
+        } catch (e) {
+          debugPrint('Non-fatal Firestore profile sync error: $e');
+        }
+      }
+
+      if (context.mounted) {
+        await Provider.of<HomeProvider>(context, listen: false).localData(context);
+      }
+      if (context.mounted) {
+        await Provider.of<EditProfileProvider>(context, listen: false).dataTransfer(context);
+      }
+
+      emit(EditComplete());
+      Fluttertoast.showToast(msg: result.message);
+      if (context.mounted) {
+        if (isOtp) {
+          Navigator.pop(context);
+        }
+        if (Navigator.canPop(context)) {
+          Navigator.pop(context);
+        }
+      }
+      return UserModel.fromJson(result.data);
     } catch (e) {
-      emit(EditErrorState(e.toString()));
-      rethrow;
+      final err = ApiActionResult.fromError(
+        e,
+        fallback: 'Unable to update your profile. Please try again.',
+      );
+      emit(EditErrorState(err.message));
+      return null;
     }
   }
 

@@ -2,13 +2,16 @@ import 'dart:convert';
 
 import 'package:dating/Logic/cubits/onBording_cubit/onbording_state.dart';
 import 'package:dating/core/api.dart';
+import 'package:dating/core/api_result.dart';
 import 'package:dating/core/config.dart';
 import 'package:dating/data/localdatabase.dart';
 import 'package:dating/data/models/languagemodel.dart';
 import 'package:dating/data/models/religionmodel.dart';
 import 'package:dating/data/models/usermodel.dart';
 import 'package:dating/features/auth/services/phone_auth_web_service.dart';
+import 'package:dating/platform/camera/profile_photo_validator.dart';
 import 'package:dating/presentation/firebase/auth_firebase.dart';
+import 'package:dating/presentation/firebase/chat_service.dart' show ChatServices;
 import 'package:dating/presentation/screens/splash_bording/onBordingProvider/onbording_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -32,6 +35,13 @@ class OnbordingCubit extends Cubit<OnbordingState> {
   OnbordingCubit() : super(InitState());
 
   final Api _api = Api();
+
+  /// Normalizes country dialing codes to a single leading `+` (defaults `+91`).
+  static String normalizeCountryCode(String raw, {String fallback = '+91'}) {
+    final cleaned = raw.trim().replaceFirst(RegExp(r'^\++'), '');
+    if (cleaned.isEmpty) return fallback;
+    return '+$cleaned';
+  }
 
   sendOtpFunction({required String number, context, required bool isForgot}) async {
     emit(LoadingState());
@@ -72,23 +82,31 @@ class OnbordingCubit extends Cubit<OnbordingState> {
 
   Future mobileCheckApi({required String number, required String ccode}) async {
     try {
-
-      Map body = {"mobile": number, "ccode": "+$ccode"};
+      Map body = {
+        "mobile": number.trim(),
+        "ccode": normalizeCountryCode(ccode),
+      };
 
       Response response = await _api.sendRequest
           .post("${Config.baseUrlApi}${Config.mobileCheck}", data: body);
 
-      if (response.data["Result"] == "false") {
-        Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
+      final result = ApiActionResult.fromResponseData(
+        response.data,
+        fallback: 'Unable to check mobile number right now.',
+      );
+      if (!result.success) {
+        Fluttertoast.showToast(msg: result.message);
       }
 
-      return response.data["Result"];
-
+      return result.success ? "true" : "false";
     } catch (e) {
-      emit(ErrorState(e.toString()));
-      rethrow;
+      final err = ApiActionResult.fromError(
+        e,
+        fallback: 'Unable to check mobile number right now.',
+      );
+      emit(ErrorState(err.message));
+      return "false";
     }
-
   }
 
   Future<RelationGoalModel> relationGoalListApi() async {
@@ -206,82 +224,103 @@ class OnbordingCubit extends Cubit<OnbordingState> {
       //         filename: images[a].path.split('/').last)
       // });
 
-      FormData formData = FormData.fromMap({
-        'name': name,
-        'email': email,
-        'mobile': mobile,
-        'ccode': ccode,
-        'birth_date': bday,
+      final normalizedCode = normalizeCountryCode(ccode);
+      final Map<String, dynamic> fields = {
+        'name': name.trim(),
+        'email': email.trim(),
+        'mobile': mobile.trim(),
+        'ccode': normalizedCode,
+        'birth_date': bday.trim(),
         'search_preference': searchPreference,
         'radius_search': rediusSearch,
         'relation_goal': relationGoal,
-        'profile_bio': profileBio,
+        'profile_bio': profileBio.trim(),
         'interest': intrest,
         'language': language,
         'password': password,
-        'refercode': refCode,
+        'refercode': refCode.trim(),
         'gender': gender,
         'lats': lat,
         'longs': long,
         'religion': religon,
         'size': images.length,
-        for (int a = 0; a < images.length; a++)
-          'otherpic$a': kIsWeb
-              ? MultipartFile.fromBytes(
-                  await images[a].readAsBytes(),
-                  filename: images[a].name,
-                )
-              : await MultipartFile.fromFile(
-                  images[a].path,
-                  filename: images[a].path.split('/').last,
-                )
-      });
+      };
+      for (int a = 0; a < images.length; a++) {
+        if (kIsWeb) {
+          final bytes = await images[a].readAsBytes();
+          final filename = ProfilePhotoValidator.safeUploadFilename(
+            images[a].name?.toString(),
+            bytes,
+            a,
+          );
+          fields['otherpic$a'] = MultipartFile.fromBytes(
+            bytes,
+            filename: filename,
+          );
+        } else {
+          fields['otherpic$a'] = await MultipartFile.fromFile(
+            images[a].path,
+            filename: images[a].path.split('/').last,
+          );
+        }
+      }
+      FormData formData = FormData.fromMap(fields);
 
-      print("MAMAMAMA${formData.fields}");
       Response response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.regiseruser}", data: formData);
 
-      if (response.statusCode == 200) {
-        if (response.data["Result"] == "true") {
-          emit(CompletSteps());
-          Preferences.saveUserDetails(response.data);
-          if (!kIsWeb) {
-            await initPlatformState();
-            OneSignal.User.addTagWithKey("user_id", response.data["UserLogin"]["id"]);
-            setUpFirebase(
-              context,
-              email: response.data["UserLogin"]["email"],
-              uid: response.data["UserLogin"]["id"],
-              proPic: response.data["UserLogin"]["profile_pic"]
-                  .toString()
-                  .split("\$;")
-                  .first,
-              number: response.data["UserLogin"]["mobile"],
-              name: response.data["UserLogin"]["name"],
-            );
-          }
-          return UserModel.fromJson(response.data);
-        } else {
-          emit(ErrorState(response.data["ResponseMsg"]));
-          return UserModel.fromJson(response.data);
+      final result = ApiActionResult.fromResponseData(
+        response.data,
+        fallback: 'Unable to complete registration. Please try again.',
+      );
+      if (result.success && result.data["UserLogin"] is Map) {
+        final login = Map<String, dynamic>.from(result.data["UserLogin"]);
+        await Preferences.saveUserDetails(result.data);
+        final primaryPic = ChatServices.firstProfileImage(
+          (login["profile_pic"] ?? login["other_pic"] ?? "").toString(),
+        );
+        await setUpFirebase(
+          context,
+          email: (login["email"] ?? "").toString(),
+          uid: (login["id"] ?? "").toString(),
+          proPic: primaryPic,
+          number: (login["mobile"] ?? "").toString(),
+          name: (login["name"] ?? "").toString(),
+        );
+        emit(CompletSteps());
+        if (!kIsWeb) {
+          await initPlatformState();
+          OneSignal.User.addTagWithKey("user_id", (login["id"] ?? "").toString());
         }
+        return UserModel.fromJson(result.data);
       } else {
-        emit(ErrorState(response.data["ResponseMsg"]));
-        return UserModel.fromJson(response.data);
+        emit(ErrorState(result.message));
+        return UserModel.fromJson(result.data);
       }
     } catch (e) {
-      emit(ErrorState(e.toString()));
+      final err = ApiActionResult.fromError(
+        e,
+        fallback: 'Unable to complete registration. Please try again.',
+      );
+      emit(ErrorState(err.message));
       rethrow;
     }
   }
 
 
-  setUpFirebase(context,{required String email,required String name,required String number,required String uid,required String proPic}){
-    try{
-      if (kIsWeb) {
-        return;
-      }
-      Provider.of<FirebaseAuthService>(context,listen: false).singUpAndStore(email: email, uid: uid, proPicPath: proPic,name: name,number: number);
-    }catch(e){
+  Future<void> setUpFirebase(context,
+      {required String email,
+      required String name,
+      required String number,
+      required String uid,
+      required String proPic}) async {
+    try {
+      await Provider.of<FirebaseAuthService>(context, listen: false).singUpAndStore(
+          email: email,
+          uid: uid,
+          proPicPath: proPic,
+          name: name,
+          number: number);
+    } catch (e) {
       emit(ErrorState(e.toString()));
     }
   }
@@ -289,50 +328,77 @@ class OnbordingCubit extends Cubit<OnbordingState> {
   Future loginWithEmailPass({required String mobile, required String password, required String ccode, required context}) async {
     emit(LoadingState());
     try {
-      Map data = {"mobile": mobile, "password": password, "ccode": ccode};
+      Map data = {
+        "mobile": mobile.trim(),
+        "password": password,
+        "ccode": normalizeCountryCode(ccode),
+      };
       Response response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.userLogin}", data: data);
-      if (response.statusCode == 200) {
-        if (response.data["Result"] == "true") {
-          emit(CompletSteps());
-          Preferences.saveUserDetails(response.data);
-          if (!kIsWeb) {
-            OneSignal.User.addTagWithKey("user_id", response.data["UserLogin"]["id"]);
-            await initPlatformState();
-            Provider.of<FirebaseAuthService>(context,listen: false).singInAndStoreData(email: response.data["UserLogin"]["email"], uid: response.data["UserLogin"]["id"],number: response.data["UserLogin"]["mobile"],name: response.data["UserLogin"]["name"], proPicPath: response.data["UserLogin"]["other_pic"].toString().split("\$;").first);
-          }
-
-        } else {
-          emit(ErrorState(response.data["ResponseMsg"]));
+      final result = ApiActionResult.fromResponseData(
+        response.data,
+        fallback: 'Invalid Email/Mobile No or Password!!!',
+      );
+      if (result.success && result.data["UserLogin"] is Map) {
+        final login = Map<String, dynamic>.from(result.data["UserLogin"]);
+        await Preferences.saveUserDetails(result.data);
+        final primaryPic = ChatServices.firstProfileImage(
+          (login["other_pic"] ?? login["profile_pic"] ?? "").toString(),
+        );
+        await Provider.of<FirebaseAuthService>(context, listen: false)
+            .singInAndStoreData(
+          email: (login["email"] ?? "").toString(),
+          uid: (login["id"] ?? "").toString(),
+          number: (login["mobile"] ?? "").toString(),
+          name: (login["name"] ?? "").toString(),
+          proPicPath: primaryPic,
+        );
+        emit(CompletSteps());
+        if (!kIsWeb) {
+          OneSignal.User.addTagWithKey("user_id", (login["id"] ?? "").toString());
+          await initPlatformState();
         }
       } else {
-        emit(ErrorState(response.data["ResponseMsg"]));
+        emit(ErrorState(result.message));
       }
     } catch (e) {
-      emit(ErrorState(e.toString()));
-      rethrow;
+      final err = ApiActionResult.fromError(
+        e,
+        fallback: 'Unable to sign in right now. Please try again.',
+      );
+      emit(ErrorState(err.message));
     }
   }
 
   Future forgotPassApi({required String mobile, required String password, required String ccode, required context}) async {
     try {
-      Map data = {"mobile": mobile, "password": password, "ccode": "+$ccode"};
+      Map data = {
+        "mobile": mobile.trim(),
+        "password": password,
+        "ccode": normalizeCountryCode(ccode),
+      };
       Response response = await _api.sendRequest
           .post("${Config.baseUrlApi}${Config.forgetPassword}", data: data);
-      if (response.statusCode == 200) {
-        if (response.data["Result"] == "true") {
+      final result = ApiActionResult.fromResponseData(
+        response.data,
+        fallback: 'Unable to update password right now. Please try again.',
+      );
+      if (result.success) {
+        if (context.mounted) {
           Navigator.pushNamedAndRemoveUntil(context, AuthScreen.authScreenRoute, (route) => false);
-          emit(ErrorState(response.data["ResponseMsg"]));
-        } else {
-          Navigator.pop(context);
-          Navigator.pop(context);
-          emit(ErrorState(response.data["ResponseMsg"]));
         }
+        emit(ErrorState(result.message));
       } else {
-        emit(ErrorState(response.data["ResponseMsg"]));
+        if (context.mounted && Navigator.canPop(context)) {
+          Navigator.pop(context);
+        }
+        emit(ErrorState(result.message));
       }
     } catch (e) {
-      emit(ErrorState(e.toString()));
-      rethrow;
+      final err = ApiActionResult.fromError(
+        e,
+        fallback: 'Unable to update password right now. Please try again.',
+      );
+      emit(ErrorState(err.message));
     }
   }
 

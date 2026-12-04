@@ -1,30 +1,19 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-require dirname( dirname(__FILE__) ).'/inc/Gomeet.php';
-header('Content-type: text/json');
-$data = json_decode(file_get_contents('php://input'), true);
-if($data['uid'] == '')
-{
- $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went Wrong!");    
+<?php
+require dirname(dirname(__FILE__)) . '/inc/Connection.php';
+require_once dirname(dirname(__FILE__)) . '/inc/UserSafety.php';
+require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
+header('Content-Type: application/json');
+
+$data = lc_request_json();
+$uid = lc_require_authenticated_uid($dating, $data['uid'] ?? null);
+
+try {
+    list($byMe, $byOther) = lc_block_ids($dating, $uid);
+    lc_json_response(200, true, 'Block Id List Founded!', array(
+        'block_by_me' => $byMe,
+        'block_by_other' => $byOther,
+    ));
+} catch (Throwable $exception) {
+    error_log('Block id list failed: ' . $exception->getMessage());
+    lc_json_response(500, false, 'Unable to load block status. Please try again.');
 }
-else
-{
-	$uid = $data['uid'];
-	$blo = $dating->query("select profile_id from tbl_action where uid=".$uid." and action='BLOCK'");
-	$pol = array();
-	while($p = $blo->fetch_assoc())
-	{
-		$pol[] = $p['profile_id'];
-	}
-	
-	$blos = $dating->query("select uid from tbl_action where profile_id=".$uid." and action='BLOCK'");
-	$pols = array();
-	while($ps = $blos->fetch_assoc())
-	{
-		$pols[] = $ps['uid'];
-	}
-	
-	$returnArr = array("block_by_me"=>$pol,"block_by_other"=>$pols,"ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Block Id List Founded!");
-}
-echo  json_encode($returnArr);
-?>

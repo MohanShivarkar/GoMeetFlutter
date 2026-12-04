@@ -1,28 +1,23 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-require dirname( dirname(__FILE__) ).'/inc/Gomeet.php';
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-header('Content-type: text/json');
-$data = json_decode(file_get_contents('php://input'), true);
-if($data['uid'] == '' || $data['profile_id'] == '')
-{
- $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went Wrong!");    
+<?php
+require dirname(dirname(__FILE__)) . '/inc/Connection.php';
+require_once dirname(dirname(__FILE__)) . '/inc/UserSafety.php';
+require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
+header('Content-Type: application/json');
+
+$data = lc_request_json();
+$uid = lc_require_authenticated_uid($dating, $data['uid'] ?? null);
+$profileId = lc_parse_user_id($data['profile_id'] ?? null);
+if ($profileId === null) {
+    lc_json_response(400, false, 'A valid user and profile are required.');
 }
-else
-{
- $uid = $data['uid'];
-$profile_id = $data['profile_id']; 
-   $table = "tbl_action";
 
-            $where = "where uid=" . $uid . " and profile_id=".$profile_id." and action='BLOCK'";
-
-            $h = new Gomeet($dating);
-           
-            $check = $h->datingDeleteData_Api($where,$table);
- $returnArr = array("ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Unblock Profile Successfully!!");
-
+try {
+    lc_unblock_profile($dating, $uid, $profileId);
+    // Idempotent: unblocking an already-unblocked profile is still a success.
+    lc_json_response(200, true, 'Unblock Profile Successfully!!');
+} catch (InvalidArgumentException $exception) {
+    lc_json_response(422, false, $exception->getMessage());
+} catch (Throwable $exception) {
+    error_log('Unblock failed: ' . $exception->getMessage());
+    lc_json_response(500, false, 'Unable to unblock this profile. Please try again.');
 }
-echo  json_encode($returnArr);
-?>
