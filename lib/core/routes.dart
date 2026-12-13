@@ -29,7 +29,9 @@ class Routes {
         ),
       );
     }
-    switch (settings.name) {
+    final parsedPath = Uri.tryParse(settings.name ?? '/')?.path ?? '/';
+    final routePath = parsedPath.isEmpty ? '/' : parsedPath;
+    switch (routePath) {
       case ProfilePage.profilePageRoute:
         return CupertinoPageRoute(builder: (context) => const ProfilePage());
       case SplashScreen.splashScreenRoute:
