@@ -2,29 +2,47 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Default deny all unspecified collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
     // User online status, FCM token & directory
+    // NOTE: App currently authenticates via PHP MySQL session (not Firebase Auth).
+    // Once Firebase Custom Token sign-in is enabled, tighten writes to:
+    //   request.auth != null && request.auth.uid == userId
     match /datingUser/{userId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().size() <= 20
+                            && (!('uid' in request.resource.data) || request.resource.data.uid is string)
+                            && (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool);
+      allow delete: if false;
     }
 
     // Chat rooms, messages & call signaling
     match /chat_rooms/{chatRoomId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().size() <= 20;
+      allow delete: if false;
 
       // Realtime messages subcollection
       match /message/{messageId} {
-        allow read, write: if true;
+        allow read: if true;
+        allow create: if request.resource.data.keys().hasAll(['senderid', 'reciverid', 'timestamp'])
+                      && request.resource.data.keys().size() <= 25;
+        allow update: if request.resource.data.keys().size() <= 25;
+        allow delete: if false;
       }
 
       // Video & Audio call signaling
       match /isVcAvailable/{channelId} {
-        allow read, write: if true;
+        allow read, create, update, delete: if true;
       }
     }
 
     // Call signaling collection for incoming calls
     match /user_calls/{userId} {
-      allow read, write: if true;
+      allow read, create, update, delete: if true;
     }
   }
 }
