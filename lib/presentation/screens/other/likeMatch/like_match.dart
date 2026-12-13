@@ -95,7 +95,12 @@ class _LikeMatchScreenState extends State<LikeMatchScreen> with TickerProviderSt
                             height: MediaQuery.of(context).size.height * 0.27,
                             decoration:  BoxDecoration(
                               border: Border.all(color: AppColors.appColor,width: 8),
-                              image: DecorationImage(image: NetworkImage("${Config.baseUrl}${Provider.of<HomeProvider>(context).userlocalData.userLogin!.otherPic.toString().split("\$;").first}"),fit: BoxFit.cover),
+                              color: Theme.of(context).cardColor,
+                              image: DecorationImage(
+                                image: NetworkImage("${Config.baseUrl}${Provider.of<HomeProvider>(context).userlocalDataOrNull?.userLogin?.otherPic?.toString().split("\$;").first ?? ''}"),
+                                onError: (_, __) {},
+                                fit: BoxFit.cover,
+                              ),
                               borderRadius: const BorderRadius.only(topLeft: Radius.circular(80),bottomLeft: Radius.circular(80),topRight: Radius.circular(80)),
                             ),
                           ),
@@ -105,7 +110,14 @@ class _LikeMatchScreenState extends State<LikeMatchScreen> with TickerProviderSt
                           child: Container(
                             height: MediaQuery.of(context).size.height * 0.25,
                             decoration:  BoxDecoration(
-                              image: DecorationImage(image: NetworkImage("${Config.baseUrl}${likeMatchProvider.likeMatchData[likeMatchProvider.interIndex].profileImages.first}"),fit: BoxFit.cover),
+                              color: Theme.of(context).cardColor,
+                              image: likeMatchProvider.likeMatchData[likeMatchProvider.interIndex].profileImages.isNotEmpty
+                                  ? DecorationImage(
+                                      image: NetworkImage("${Config.baseUrl}${likeMatchProvider.likeMatchData[likeMatchProvider.interIndex].profileImages.first}"),
+                                      onError: (_, __) {},
+                                      fit: BoxFit.cover,
+                                    )
+                                  : null,
                               borderRadius: const BorderRadius.only(topLeft: Radius.circular(80),bottomRight: Radius.circular(80),topRight: Radius.circular(80)),
                             ),
                           ),
@@ -147,8 +159,8 @@ class _LikeMatchScreenState extends State<LikeMatchScreen> with TickerProviderSt
                             width: 50,
                             child: CircularProgressIndicator(
                                 backgroundColor: AppColors.appColor.withOpacity(0.5),
-                                valueColor:  AlwaysStoppedAnimation(AppColors.appColor),
-                                value: double.parse("0.${likeMatchProvider.likeMatchData[likeMatchProvider.interIndex].matchRatio.toString().split(".").first}")),
+                                valueColor: AlwaysStoppedAnimation(AppColors.appColor),
+                                value: ((double.tryParse(likeMatchProvider.likeMatchData[likeMatchProvider.interIndex].matchRatio.toString()) ?? 0) / 100.0).clamp(0.0, 1.0)),
                           ),
 
                           Text(

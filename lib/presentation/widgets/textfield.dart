@@ -92,14 +92,35 @@ class TextFieldPro extends StatelessWidget {
                   ),
                 )
               : null,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12),borderSide: BorderSide(color: Theme.of(context).dividerTheme.color!),),
-          disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),borderSide: BorderSide(color: Theme.of(context).dividerTheme.color!),),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),borderSide: BorderSide(color: Theme.of(context).dividerTheme.color!),),
-          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),borderSide: BorderSide(color: AppColors.appColor),),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(
+              color: Theme.of(context).dividerTheme.color ??
+                  Theme.of(context).dividerColor,
+            ),
+          ),
+          disabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(
+              color: Theme.of(context).dividerTheme.color ??
+                  Theme.of(context).dividerColor,
+            ),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(
+              color: Theme.of(context).dividerTheme.color ??
+                  Theme.of(context).dividerColor,
+            ),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: AppColors.appColor),
+          ),
           isDense: true,
-          contentPadding:const EdgeInsets.symmetric(vertical: 15, horizontal: 15),
+          contentPadding: const EdgeInsets.symmetric(vertical: 15, horizontal: 15),
           hintText: hintText,
-          prefix: Text(prefix ?? ""),
+          prefix: (prefix != null && prefix!.isNotEmpty) ? Text(prefix!) : null,
           prefixStyle: Theme.of(context).textTheme.bodyMedium,
           hintStyle: Theme.of(context).textTheme.bodySmall),
     );

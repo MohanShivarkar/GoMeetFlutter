@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart'
     if (dart.library.html) 'package:dating/stubs/agora_stub.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:dating/core/agora_token_service.dart';
 import 'package:dating/core/web_call_helper.dart';
 import 'package:dating/presentation/firebase/call_signal_helper.dart';
 import 'package:dating/presentation/firebase/vc_provider.dart';
@@ -33,7 +34,7 @@ class _VideoCallState extends State<VideoCall> {
     WebCallHelper.stopRingtone();
     vcProvider = Provider.of<VcProvider>(context, listen: false);
     final effectiveKey = CallSignalHelper.resolveAgoraAppId(agoraVcKey);
-    unawaited(vcProvider.initAgora(effectiveKey, effectiveKey, widget.channel, context));
+    unawaited(_initVideoCall(effectiveKey));
 
     _callTimeoutTimer = Timer(
       const Duration(seconds: CallSignalHelper.outgoingRingTimeoutSeconds),
@@ -58,6 +59,27 @@ class _VideoCallState extends State<VideoCall> {
         _closeOnce();
       }
     });
+  }
+
+  Future<void> _initVideoCall(String fallbackAppId) async {
+    final tokenRes = await AgoraTokenService().fetchToken(
+      channel: widget.channel,
+      callType: 'video',
+      fallbackAppId: fallbackAppId,
+    );
+    if (!mounted || _isClosing) return;
+    if (!tokenRes.success) {
+      Fluttertoast.showToast(msg: tokenRes.message);
+      _endCallAndPop();
+      return;
+    }
+    await vcProvider.initAgora(
+      tokenRes.appId,
+      tokenRes.token,
+      widget.channel,
+      context,
+      uid: tokenRes.uid,
+    );
   }
 
   void _notifyEndedSignal() {

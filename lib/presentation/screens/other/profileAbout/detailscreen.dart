@@ -182,7 +182,11 @@ class _DetailScreenState extends State<DetailScreen> {
         floatingActionButton: BlocBuilder<HomePageCubit, HomePageStates>(
           builder: (context, state){
             if(state is HomeCompleteState){
-              return ClipRRect(
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: ClipRRect(
                 borderRadius: BorderRadius.circular(100),
                 child: BackdropFilter(
                   filter: ImageFilter.blur(
@@ -207,7 +211,7 @@ class _DetailScreenState extends State<DetailScreen> {
                                   color:  Colors.white
                               ),child: Center(child: SvgPicture.asset("assets/icons/times.svg",colorFilter: ColorFilter.mode(AppColors.black, BlendMode.srcIn),)),),
                             ),
-                            (detailProvider.status == "3" || state.homeData.directChat == "1") ? const SizBoxW(size: 0.05) : const SizBoxW(size: 0),
+                            (detailProvider.status == "3" || state.homeData.directChat == "1") ? const SizedBox(width: 14) : const SizedBox.shrink(),
                           ],
                         ) : const SizedBox(),
 
@@ -231,7 +235,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
                         state.homeData.planId == "0" ? Row(
                           children: [
-                            const SizBoxW(size: 0.05),
+                            const SizedBox(width: 14),
                             InkWell(
                               onTap: () {
                                 Navigator.pushNamed(context, PremiumScreen.premiumScreenRoute);
@@ -242,16 +246,14 @@ class _DetailScreenState extends State<DetailScreen> {
                               ),child: Center(child: SvgPicture.asset("assets/icons/star.svg",colorFilter: ColorFilter.mode(AppColors.black, BlendMode.srcIn),)),),
                             ),
                             if(detailProvider.status == "3" || (detailProvider.status != "3" && detailProvider.status != "2"))
-                            //   state.homeData.planId == "0" ?
-                            //   const SizedBox() :
-                              (detailProvider.status != "3" && detailProvider.status != "2") ?  const SizBoxW(size: 0.05) : const SizBoxW(size: 0),
+                              (detailProvider.status != "3" && detailProvider.status != "2") ? const SizedBox(width: 14) : const SizedBox.shrink(),
                           ],
                         ) : const SizedBox(),
 
                         (detailProvider.status != "3") ? Row(
                           children: [
                             state.homeData.planId == "0" ? const SizedBox() :
-                            const SizBoxW(size: 0.05),
+                            const SizedBox(width: 14),
                             InkWell(
                               onTap: () => _saveProfileAction('LIKE'),
                               child: Container(height: 55,width: 55,decoration: const BoxDecoration(
@@ -263,7 +265,7 @@ class _DetailScreenState extends State<DetailScreen> {
                           ],
                         ) : const SizedBox(),
 
-                        onbordingCubit.smaTypeApiModel?.giftFun == "Enabled" ? const SizBoxW(size: 0.05) : const SizedBox(),
+                        onbordingCubit.smaTypeApiModel?.giftFun == "Enabled" ? const SizedBox(width: 14) : const SizedBox(),
 
                        onbordingCubit.smaTypeApiModel?.giftFun == "Enabled" ? InkWell(
                           onTap: () {
@@ -511,6 +513,8 @@ class _DetailScreenState extends State<DetailScreen> {
                     ),
                   ),
                 ),
+                ),
+                ),
               );
             }else{
               return const SizedBox();
@@ -522,7 +526,8 @@ class _DetailScreenState extends State<DetailScreen> {
             : CustomScrollView(
                 slivers: [
                   SliverAppBar(
-                    backgroundColor: Colors.white,
+                    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                    surfaceTintColor: Colors.transparent,
                     elevation: 0,
                     floating: true,
                     expandedHeight: 380,
@@ -949,6 +954,7 @@ class _DetailScreenState extends State<DetailScreen> {
                                             "${Config.baseUrl}${data.img}",
                                             height: 24,
                                             width: 24,
+                                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                           )
                                         ],
                                       ),
@@ -997,6 +1003,7 @@ class _DetailScreenState extends State<DetailScreen> {
                                           "${Config.baseUrl}${data.img}",
                                           height: 24,
                                           width: 24,
+                                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                         )
 
                                       ],

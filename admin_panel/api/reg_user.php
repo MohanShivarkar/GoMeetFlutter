@@ -1,6 +1,7 @@
 <?php
 require dirname(__DIR__) . '/inc/Connection.php';
 require_once dirname(__DIR__) . '/inc/UserAuth.php';
+require_once dirname(__DIR__) . '/inc/OtpAuth.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -69,6 +70,16 @@ try {
     $existingEmail = lc_row($dating, 'SELECT id FROM tbl_user WHERE LOWER(email) = LOWER(?) LIMIT 1', 's', array($email));
     if ($existingEmail !== null) {
         lc_json_response(409, false, 'Email Address Already Used!');
+    }
+
+    if (lc_otp_is_required($set)) {
+        $otpToken = isset($_POST['otp_token']) ? trim((string)$_POST['otp_token']) : '';
+        $phone = lc_otp_normalize_phone($mobile, $ccode);
+        if ($phone === null || !lc_otp_consume_token($dating, $phone['e164'], 'register', $otpToken)) {
+            lc_json_response(401, false, 'Please verify your mobile number with OTP before registering.', array(
+                'code' => 'OTP_REQUIRED',
+            ));
+        }
     }
 
     $refercodeInt = null;

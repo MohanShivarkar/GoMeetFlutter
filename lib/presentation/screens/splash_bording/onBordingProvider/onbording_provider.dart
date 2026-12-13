@@ -154,7 +154,12 @@ class OnBordingProvider with ChangeNotifier {
 
   pickupImage(int index) async {
     if (images.length == index) {
-      final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+      final XFile? image = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 85,
+      );
       if (image != null) {
         try {
           final bytes = await image.readAsBytes();
@@ -168,6 +173,7 @@ class OnBordingProvider with ChangeNotifier {
 
   String vericitionId = "";
   ConfirmationResult? webConfirmationResult;
+  String? verifiedOtpToken;
 
   otpBottomSheet(context,bool isForgot) {
     return showModalBottomSheet(
@@ -255,7 +261,7 @@ class OnBordingProvider with ChangeNotifier {
   TextEditingController pass = TextEditingController();
   TextEditingController newPass = TextEditingController();
 
-newPassWord(context,mobileNumber,ccode){
+newPassWord(context, mobileNumber, ccode, {String? otpToken}){
     return showModalBottomSheet(
       isScrollControlled: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -279,8 +285,18 @@ newPassWord(context,mobileNumber,ccode){
                Row(
                 children: [
                   Expanded(child: MainButton(title: AppLocalizations.of(context)?.translate("Submit") ?? "Submit",onTap: () {
+                    if (pass.text.length < 6) {
+                      Fluttertoast.showToast(msg: "Password must be at least 6 characters.");
+                      return;
+                    }
                     if(pass.text == newPass.text){
-                      BlocProvider.of<OnbordingCubit>(context).forgotPassApi(context: context,ccode: ccode,mobile: mobileNumber,password: newPass.text);
+                      BlocProvider.of<OnbordingCubit>(context).forgotPassApi(
+                        context: context,
+                        ccode: ccode,
+                        mobile: mobileNumber,
+                        password: newPass.text,
+                        otpToken: otpToken,
+                      );
                     }else{
                       Fluttertoast.showToast(msg: AppLocalizations.of(context)?.translate("Password Not Match") ?? "Password Not Match");
                     }

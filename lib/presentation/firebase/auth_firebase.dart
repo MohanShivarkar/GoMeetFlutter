@@ -25,6 +25,7 @@ class FirebaseAuthService extends ChangeNotifier {
         "number": number,
         "token": token,
         "isOnline": true,
+        "lastActive": FieldValue.serverTimestamp(),
         "pro_pic": proPicPath
       }, SetOptions(merge: true));
     } catch (e) {
@@ -49,6 +50,7 @@ class FirebaseAuthService extends ChangeNotifier {
         "number": number,
         "token": token,
         "isOnline": true,
+        "lastActive": FieldValue.serverTimestamp(),
         "pro_pic": proPicPath
       }, SetOptions(merge: true));
     } catch (e) {

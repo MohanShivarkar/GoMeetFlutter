@@ -246,13 +246,18 @@ class _AuthScreenState extends State<AuthScreen> {
                           Navigator.pushNamed(context, CreatSteps.creatStepsRoute);
                         },
                         child: Center(
-                          child: Text(
-                            AppLocalizations.of(context)?.translate("Continue with Email/Mobile Number") ?? "Continue with Email/Mobile Number",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                              letterSpacing: -0.2,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              AppLocalizations.of(context)?.translate("Continue with Email/Mobile Number") ?? "Continue with Email/Mobile Number",
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                                letterSpacing: -0.2,
+                              ),
                             ),
                           ),
                         ),
@@ -264,10 +269,13 @@ class _AuthScreenState extends State<AuthScreen> {
 
                   // Login Link
                   InkWell(
+                    borderRadius: BorderRadius.circular(12),
                     onTap: () {
                       Navigator.pushNamed(context, LoginScreen.loginRoute);
                     },
-                    child: RichText(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      child: RichText(
                       text: TextSpan(
                         children: [
                           TextSpan(
@@ -287,6 +295,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ],
                       ),
+                    ),
                     ),
                   ),
 

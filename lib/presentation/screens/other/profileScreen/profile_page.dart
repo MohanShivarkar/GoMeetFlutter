@@ -81,14 +81,17 @@ class _ProfilePageState extends State<ProfilePage> {
 
     loadAd();
     BlocProvider.of<HomePageCubit>(context).initforHome(context);
-    profileProvider = Provider.of<ProfileProvider>(context,listen: false);
-    walleteProvider = Provider.of<WalleteProvider>(context,listen: false);
-    homeProvider = Provider.of<HomeProvider>(context,listen: false);
-    BlocProvider.of<OnbordingCubit>(context).smstypeapi(context);
-    profileProvider.faqApi(context);
-    profileProvider.pageListApi(context);
-    profileProvider.getPackage();
-    walleteProvider.walletreportApi(context: context);
+    profileProvider = Provider.of<ProfileProvider>(context, listen: false);
+    walleteProvider = Provider.of<WalleteProvider>(context, listen: false);
+    homeProvider = Provider.of<HomeProvider>(context, listen: false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      BlocProvider.of<OnbordingCubit>(context).smstypeapi(context);
+      profileProvider.faqApi(context);
+      profileProvider.pageListApi(context);
+      profileProvider.getPackage();
+      walleteProvider.walletreportApi(context: context);
+    });
   }
 
 

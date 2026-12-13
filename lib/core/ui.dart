@@ -85,8 +85,14 @@ class Themes {
     indicatorColor: AppColors.black,
     appBarTheme: AppBarTheme(
       elevation: 0,
+      surfaceTintColor: Colors.transparent,
       backgroundColor: AppColors.appBgColorlite,
       iconTheme: IconThemeData(color: AppColors.textLight),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: AppColors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
   );
 
@@ -104,16 +110,16 @@ class Themes {
     outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
       shape: RoundedRectangleBorder(
-          side: BorderSide(color: AppColors.borderColor),
+          side: BorderSide(color: AppColors.darkBorderColor),
           borderRadius: BorderRadius.circular(12)),
-      fixedSize: const Size.fromHeight(48),
+      fixedSize: const Size.fromHeight(50),
     )),
 
     elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
             elevation: 0,
             backgroundColor: AppColors.appColor,
-            fixedSize: const Size.fromHeight(48),
+            fixedSize: const Size.fromHeight(50),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ))),
@@ -134,13 +140,19 @@ class Themes {
       titleSmall: TextStyles.title2.copyWith(color: AppColors.textDark),
 
       //this is Button TextStyles for Dark Mode
-      labelMedium: TextStyles.buttonTextStyle,
+      labelMedium: TextStyles.buttonTextStyle.copyWith(color: AppColors.textDark),
     ),
     scaffoldBackgroundColor: AppColors.appBgColordart,
     appBarTheme: AppBarTheme(
       elevation: 0,
+      surfaceTintColor: Colors.transparent,
       backgroundColor: AppColors.appBgColordart,
       iconTheme: IconThemeData(color: AppColors.textDark),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: AppColors.darkBgColor,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
   );
 }
@@ -183,15 +195,15 @@ class TextStyles {
       fontFamily: FontFamilyy.medium);
 
   static TextStyle title1 = TextStyle(
-      fontWeight: FontWeight.w300,
+      fontWeight: FontWeight.w400,
       fontSize: 12,
-      color: AppColors.borderColor,
+      color: AppColors.text1Light,
       fontFamily: FontFamilyy.regular);
 
   static TextStyle title2 = TextStyle(
-      fontWeight: FontWeight.w300,
-      fontSize: 10,
-      color: AppColors.borderColor,
+      fontWeight: FontWeight.w400,
+      fontSize: 11,
+      color: AppColors.text1Light,
       fontFamily: FontFamilyy.regular);
 
   static TextStyle buttonTextStyle = TextStyle(

@@ -62,6 +62,12 @@ class RtcEngine {
             '${code ?? 'ERROR'}: ${message ?? 'Call error'}',
           );
         };
+        js.context['agoraWebBridge']['onTokenPrivilegeWillExpireCallback'] = (dynamic channelId) {
+          _handler?.onTokenPrivilegeWillExpire?.call(
+            RtcConnection(channelId: channelId?.toString()),
+            '',
+          );
+        };
       }
     } catch (e) {
       debugPrint('[AgoraWeb] registerEventHandler error: $e');
@@ -149,6 +155,16 @@ class RtcEngine {
       }
     } catch (e) {
       debugPrint('[AgoraWeb] switchCamera error: $e');
+    }
+  }
+
+  Future<void> renewToken(String token) async {
+    try {
+      if (js.context.hasProperty('agoraWebBridge') && token.isNotEmpty) {
+        js.context['agoraWebBridge'].callMethod('renewToken', [token]);
+      }
+    } catch (e) {
+      debugPrint('[AgoraWeb] renewToken error: $e');
     }
   }
 

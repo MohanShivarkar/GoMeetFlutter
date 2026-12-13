@@ -623,22 +623,12 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
     }
     chattingProvider.updateIsLoading(true);
     try {
-      // 1. Check receiver's live presence
+      // 1. Check receiver's live presence (requires recent heartbeat within 65s)
       bool isReceiverOnline = false;
       try {
         final presenceSnap = await FirebaseFirestore.instance.collection("datingUser").doc(targetUid).get();
         if (presenceSnap.exists && presenceSnap.data() != null) {
-          final data = presenceSnap.data()!;
-          final isOnline = data["isOnline"] == true;
-          final lastActive = data["lastActive"];
-          if (isOnline) {
-            if (lastActive is Timestamp) {
-              final diff = DateTime.now().difference(lastActive.toDate()).inSeconds;
-              isReceiverOnline = diff < 60;
-            } else {
-              isReceiverOnline = true;
-            }
-          }
+          isReceiverOnline = _isUserActiveOnline(presenceSnap.data());
         }
       } catch (e) {
         print("Presence check error: $e");
@@ -851,6 +841,17 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
     }
   }
 
+  static bool _isUserActiveOnline(
+    Map<String, dynamic>? data, {
+    int maxAgeSeconds = 65,
+  }) {
+    if (data == null || data['isOnline'] != true) return false;
+    final lastActive = data['lastActive'];
+    if (lastActive is! Timestamp) return false;
+    final diffSeconds = DateTime.now().difference(lastActive.toDate()).inSeconds;
+    return diffSeconds <= maxAgeSeconds;
+  }
+
   PreferredSizeWidget appbar({required String resiverUserId,required String resiverUseremail,required String proPic,required context}) {
     return AppBar(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -896,31 +897,35 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                         StreamBuilder<DocumentSnapshot>(
                           stream: FirebaseFirestore.instance.collection("datingUser").doc(resiverUserId).snapshots(),
                           builder: (ctx, snap) {
-                            if (!snap.hasData || snap.data?.data() == null) {
-                              return const SizedBox.shrink();
-                            }
-                            final uData = snap.data!.data() as Map<String, dynamic>;
-                            final isOnline = uData["isOnline"] == true;
-                            return Row(
-                              children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: isOnline ? const Color(0xFF00A884) : Colors.grey,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  isOnline ? "Online" : "Away",
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: isOnline ? const Color(0xFF00A884) : Colors.grey,
-                                  ),
-                                ),
-                              ],
+                            final uData = snap.hasData && snap.data?.data() is Map<String, dynamic>
+                                ? snap.data!.data() as Map<String, dynamic>
+                                : null;
+                            return StreamBuilder<int>(
+                              stream: Stream<int>.periodic(const Duration(seconds: 15), (i) => i),
+                              builder: (_, __) {
+                                final isOnline = _isUserActiveOnline(uData);
+                                return Row(
+                                  children: [
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: isOnline ? const Color(0xFF00A884) : Colors.grey,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      isOnline ? "Online" : "Offline",
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: isOnline ? const Color(0xFF00A884) : Colors.grey,
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
                             );
                           },
                         ),

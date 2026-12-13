@@ -1,11 +1,13 @@
 import 'package:dating/Logic/cubits/onBording_cubit/onbording_cubit.dart';
 import 'package:dating/Logic/cubits/onBording_cubit/onbording_state.dart';
 import 'package:dating/core/config.dart';
+import 'package:dating/core/otp_service.dart';
 import 'package:dating/data/models/languagemodel.dart';
 import 'package:dating/data/models/relationgoalmodel.dart';
 import 'package:dating/data/models/religionmodel.dart';
 import 'package:dating/presentation/screens/BottomNavBar/home_screen.dart';
 import 'package:dating/presentation/screens/splash_bording/onBordingProvider/onbording_provider.dart';
+import 'package:dating/presentation/widgets/otp_verification_sheet.dart';
 import 'package:dating/presentation/widgets/sizeboxx.dart';
 import 'package:dating/presentation/widgets/textfield.dart';
 import 'package:flutter/cupertino.dart';
@@ -101,206 +103,33 @@ class _CreatStepsState extends State<CreatSteps> {
                 }
                 onBordingProvider.updatestepsCount(1);
               } else if (onBordingProvider.mobileNumber.text.isNotEmpty && onBordingProvider.stepsCount == 1) {
-
-                if(onbordingCubit.smaTypeApiModel?.otpAuth == "Yes" ){
-
-                  if (onbordingCubit.smaTypeApiModel?.smsType == "Firebase") {
-                    BlocProvider.of<OnbordingCubit>(context).mobileCheckApi(number: onBordingProvider.mobileNumber.text, ccode: onBordingProvider.ccode).then((value) {
-                      if (value == "true") {
-                        BlocProvider.of<OnbordingCubit>(context).sendOtpFunction(number: "+${onBordingProvider.ccode}${onBordingProvider.mobileNumber.text}", context: context, isForgot: false);
-                      }
-                    });
-                  }
-                   if (onbordingCubit.smaTypeApiModel?.smsType == "Msg91") {
-                    print("******* Msg91 *******");
-
-                    BlocProvider.of<OnbordingCubit>(context).mobileCheckApi(number: onBordingProvider.mobileNumber.text, ccode: onBordingProvider.ccode).then((value) {
-                      if (value == "true") {
-
-
-                        onbordingCubit.msgotpapi(mobile: "+${onBordingProvider.ccode + onBordingProvider.mobileNumber.text}", context: context).then((value) {
-                          showModalBottomSheet(
-                              context: context,
-                              isDismissible: false,
-                              isScrollControlled: true,
-                              builder: (BuildContext context) {
-                                return Padding(
-                                  padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-                                  child: Container(
-                                    decoration: const BoxDecoration(
-                                      borderRadius: BorderRadius.vertical(
-                                        top: Radius.circular(12),
-                                      ),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(15),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text("Awesome", style: Theme.of(context).textTheme.headlineSmall),
-                                          const SizedBox(height: 5),
-                                          RichText(text: TextSpan(children: [
-                                            TextSpan(text: AppLocalizations.of(context)?.translate("We have sent the OTP to") ?? "We have sent the OTP to",style: Theme.of(context).textTheme.bodyMedium),
-                                            TextSpan(text: " +${onBordingProvider.ccode} ${onBordingProvider.mobileNumber.text}",style: Theme.of(context).textTheme.bodyMedium),
-                                          ])),
-                                          const SizedBox(height: 10),
-
-                                          OTPTextField(
-                                            length: 6,
-                                            width: MediaQuery.of(context).size.width,
-                                            fieldWidth: 45,
-                                            keyboardType: TextInputType.number,
-                                            outlineBorderRadius: 8,
-                                            style: Theme.of(context).textTheme.headlineSmall!,
-                                            textFieldAlignment: MainAxisAlignment.spaceAround,
-                                            fieldStyle: FieldStyle.box,
-                                            otpFieldStyle: OtpFieldStyle(borderColor: Theme.of(context).dividerTheme.color!,errorBorderColor: Theme.of(context).dividerTheme.color!,focusBorderColor: AppColors.appColor,enabledBorderColor: Theme.of(context).dividerTheme.color!,disabledBorderColor: Theme.of(context).dividerTheme.color!,backgroundColor: Theme.of(context).cardColor),
-                                            onChanged: (value) {
-                                              onBordingProvider.otp = value;
-                                              otpvarable = int.parse(onBordingProvider.otp);
-                                              print("77777:--- ${otpvarable}");
-                                              setState(() {
-
-                                              });
-                                            },
-                                          ),
-
-                                          const SizedBox(height: 20),
-                                          MainButton(
-                                            title: AppLocalizations.of(context)?.translate("Continue") ?? "Continue",
-                                            onTap: () async {
-
-
-                                              if (onbordingCubit.msgApiModel.otp == otpvarable) {
-
-                                                onBordingProvider.updatestepsCount(2);
-                                                Navigator.pop(context);
-
-                                              }
-                                              else {
-                                                Fluttertoast.showToast(msg: "opt not valide");
-                                              }
-
-                                            },
-
-                                          )
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              });
-                        },);
-
-                      }
-                    });
-
-                  }
-                  else if (onbordingCubit.smaTypeApiModel?.smsType == "Twilio") {
-                    print("******* Twilio *******:---   +${onBordingProvider.ccode + onBordingProvider.mobileNumber.text}");
-
-                    BlocProvider.of<OnbordingCubit>(context).mobileCheckApi(number: onBordingProvider.mobileNumber.text, ccode: onBordingProvider.ccode).then((value) {
-                      if (value == "true") {
-
-                        onbordingCubit.twilyootp(mobile: "+${onBordingProvider.ccode + onBordingProvider.mobileNumber.text}", context: context).then((value) {
-                          showModalBottomSheet(
-                              context: context,
-                              isDismissible: false,
-                              isScrollControlled: true,
-                              builder: (BuildContext context) {
-                                return Padding(
-                                  padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-                                  child: Container(
-                                    decoration: const BoxDecoration(
-                                      borderRadius: BorderRadius.vertical(
-                                        top: Radius.circular(12),
-                                      ),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(15),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text("Awesome", style: Theme.of(context).textTheme.headlineSmall),
-                                          const SizedBox(height: 5),
-                                          RichText(text: TextSpan(children: [
-                                            TextSpan(text: AppLocalizations.of(context)?.translate("We have sent the OTP to") ?? "We have sent the OTP to",style: Theme.of(context).textTheme.bodyMedium),
-                                            TextSpan(text: " +${onBordingProvider.ccode} ${onBordingProvider.mobileNumber.text}",style: Theme.of(context).textTheme.bodyMedium),
-                                          ])),
-                                          const SizedBox(height: 10),
-
-                                          OTPTextField(
-                                            length: 6,
-                                            width: MediaQuery.of(context).size.width,
-                                            fieldWidth: 45,
-                                            keyboardType: TextInputType.number,
-                                            outlineBorderRadius: 8,
-                                            style: Theme.of(context).textTheme.headlineSmall!,
-                                            textFieldAlignment: MainAxisAlignment.spaceAround,
-                                            fieldStyle: FieldStyle.box,
-                                            otpFieldStyle: OtpFieldStyle(borderColor: Theme.of(context).dividerTheme.color!,errorBorderColor: Theme.of(context).dividerTheme.color!,focusBorderColor: AppColors.appColor,enabledBorderColor: Theme.of(context).dividerTheme.color!,disabledBorderColor: Theme.of(context).dividerTheme.color!,backgroundColor: Theme.of(context).cardColor),
-                                            onChanged: (value) {
-                                              onBordingProvider.otp = value;
-                                              otpvarable = int.parse(onBordingProvider.otp);
-                                              print("77777:--- ${otpvarable}");
-                                              setState(() {
-
-                                              });
-                                            },
-                                          ),
-
-                                          const SizedBox(height: 20),
-                                          MainButton(
-                                            title: AppLocalizations.of(context)?.translate("Continue") ?? "Continue",
-                                            onTap: () async {
-
-
-                                              if (onbordingCubit.twilioApiModel.otp == otpvarable) {
-                                                onBordingProvider.updatestepsCount(2);
-                                                Navigator.pop(context);
-                                              }
-                                              else {
-                                                Fluttertoast.showToast(msg: "opt not valide");
-                                              }
-
-                                            },
-
-                                          )
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              });
-                        },);
-
-                      }
-                    });
-
-
-                  }
-                  else {
-                    Fluttertoast.showToast(msg: "No Service");
-                  }
-
+                final otpService = OtpService();
+                final sendRes = await otpService.sendOtp(
+                  mobile: onBordingProvider.mobileNumber.text,
+                  ccode: onBordingProvider.ccode,
+                  purpose: OtpPurpose.register,
+                );
+                if (!mounted) return;
+                if (!sendRes.success) {
+                  Fluttertoast.showToast(msg: sendRes.message);
+                  return;
                 }
-                else{
-
-                  print("no otp");
-
-                  BlocProvider.of<OnbordingCubit>(context).mobileCheckApi(number: onBordingProvider.mobileNumber.text, ccode: onBordingProvider.ccode).then((value) {
-                    if (value == "true") {
-                      onBordingProvider.updatestepsCount(2);
-                    }
-                  });
-
-
+                if (!sendRes.otpRequired) {
+                  onBordingProvider.verifiedOtpToken = null;
+                  onBordingProvider.updatestepsCount(2);
+                  return;
                 }
-
-
-
+                final otpToken = await showOtpVerificationSheet(
+                  context: context,
+                  mobile: onBordingProvider.mobileNumber.text,
+                  ccode: onBordingProvider.ccode,
+                  purpose: OtpPurpose.register,
+                  initialSendResult: sendRes,
+                  otpService: otpService,
+                );
+                if (!mounted || otpToken == null || otpToken.isEmpty) return;
+                onBordingProvider.verifiedOtpToken = otpToken;
+                onBordingProvider.updatestepsCount(2);
               } else if (onBordingProvider.bdatePicker.toString() != "null" && onBordingProvider.stepsCount == 2) {
                 onBordingProvider.updatestepsCount(3);
               } else if (onBordingProvider.select >= 0 && onBordingProvider.stepsCount == 3) {
@@ -336,12 +165,15 @@ class _CreatStepsState extends State<CreatSteps> {
                         lat: onBordingProvider.lat?.toString() ?? "",
                         long: onBordingProvider.long?.toString() ?? "",
                         religon: onBordingProvider.selectReligion.toString(),
-                        images: onBordingProvider.images,context: context)
+                        images: onBordingProvider.images,
+                        context: context,
+                        otpToken: onBordingProvider.verifiedOtpToken)
                     .then((value) {
 
                       print("{{{{{{{{{{ value }}}}}}}}}}:- ${value.result}");
 
                       if(value.result == "true"){
+                        onBordingProvider.verifiedOtpToken = null;
                         onBordingProvider.name.text = "";
                         onBordingProvider.email.text = "";
                         onBordingProvider.mobileNumber.text = "";
@@ -1058,6 +890,7 @@ class _CreatStepsState extends State<CreatSteps> {
                                   "${Config.baseUrl}${data.img}",
                                   height: 24,
                                   width: 24,
+                                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                 )
                               ],
                             ),
@@ -1125,6 +958,7 @@ class _CreatStepsState extends State<CreatSteps> {
                                       "${Config.baseUrl}${data.img}",
                                       height: 24,
                                       width: 24,
+                                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                     )
                                   ],
                                 ),
@@ -1225,6 +1059,11 @@ class _CreatStepsState extends State<CreatSteps> {
                                 "${Config.baseUrl}${data.img}",
                                 height: 50,
                                 width: 50,
+                                errorBuilder: (_, __, ___) => const Icon(
+                                  Icons.language,
+                                  size: 28,
+                                  color: Colors.grey,
+                                ),
                               ),
                               const SizedBox(
                                 width: 10,
@@ -1293,6 +1132,11 @@ class _CreatStepsState extends State<CreatSteps> {
                                     "${Config.baseUrl}${data.img}",
                                     height: 50,
                                     width: 50,
+                                    errorBuilder: (_, __, ___) => const Icon(
+                                      Icons.language,
+                                      size: 28,
+                                      color: Colors.grey,
+                                    ),
                                   ),
                                   const SizedBox(
                                     width: 10,
@@ -1591,8 +1435,11 @@ class _CreatStepsState extends State<CreatSteps> {
                           image: onBordingProvider.images.isNotEmpty &&
                                   onBordingProvider.imageBytes.isNotEmpty
                               ? DecorationImage(
-                                  image: MemoryImage(
-                                    onBordingProvider.imageBytes.first,
+                                  image: ResizeImage(
+                                    MemoryImage(
+                                      onBordingProvider.imageBytes.first,
+                                    ),
+                                    width: 480,
                                   ),
                                   fit: BoxFit.cover)
                               : null,
@@ -1665,8 +1512,11 @@ class _CreatStepsState extends State<CreatSteps> {
                                 image: onBordingProvider.images.length >= 2 &&
                                         onBordingProvider.imageBytes.length >= 2
                                     ? DecorationImage(
-                                        image: MemoryImage(
-                                          onBordingProvider.imageBytes[1],
+                                        image: ResizeImage(
+                                          MemoryImage(
+                                            onBordingProvider.imageBytes[1],
+                                          ),
+                                          width: 480,
                                         ),
                                         fit: BoxFit.cover)
                                     : null,
@@ -1736,8 +1586,11 @@ class _CreatStepsState extends State<CreatSteps> {
                             image: onBordingProvider.images.length >= 3 &&
                                     onBordingProvider.imageBytes.length >= 3
                                 ? DecorationImage(
-                                    image: MemoryImage(
-                                      onBordingProvider.imageBytes[2],
+                                    image: ResizeImage(
+                                      MemoryImage(
+                                        onBordingProvider.imageBytes[2],
+                                      ),
+                                      width: 480,
                                     ),
                                     fit: BoxFit.cover)
                                 : null,
@@ -1816,8 +1669,11 @@ class _CreatStepsState extends State<CreatSteps> {
                           image: onBordingProvider.images.length >= 4 &&
                                   onBordingProvider.imageBytes.length >= 4
                               ? DecorationImage(
-                                  image: MemoryImage(
-                                    onBordingProvider.imageBytes[3],
+                                  image: ResizeImage(
+                                    MemoryImage(
+                                      onBordingProvider.imageBytes[3],
+                                    ),
+                                    width: 480,
                                   ),
                                   fit: BoxFit.cover)
                               : null,
@@ -1889,8 +1745,11 @@ class _CreatStepsState extends State<CreatSteps> {
                           image: onBordingProvider.images.length >= 5 &&
                                   onBordingProvider.imageBytes.length >= 5
                               ? DecorationImage(
-                                  image: MemoryImage(
-                                    onBordingProvider.imageBytes[4],
+                                  image: ResizeImage(
+                                    MemoryImage(
+                                      onBordingProvider.imageBytes[4],
+                                    ),
+                                    width: 480,
                                   ),
                                   fit: BoxFit.cover)
                               : null,
@@ -1964,8 +1823,11 @@ class _CreatStepsState extends State<CreatSteps> {
                           image: onBordingProvider.images.length >= 6 &&
                                   onBordingProvider.imageBytes.length >= 6
                               ? DecorationImage(
-                                  image: MemoryImage(
-                                    onBordingProvider.imageBytes[5],
+                                  image: ResizeImage(
+                                    MemoryImage(
+                                      onBordingProvider.imageBytes[5],
+                                    ),
+                                    width: 480,
                                   ),
                                   fit: BoxFit.cover)
                               : null,

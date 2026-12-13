@@ -909,6 +909,7 @@ class HomeProvider extends ChangeNotifier {
                                                         .img}",
                                                     height: 24,
                                                     width: 24,
+                                                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                                   )
                                                 ],
                                               ),
@@ -1002,6 +1003,7 @@ class HomeProvider extends ChangeNotifier {
                                                       .img}",
                                                   height: 24,
                                                   width: 24,
+                                                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                                 )
                                               ],
                                             ),

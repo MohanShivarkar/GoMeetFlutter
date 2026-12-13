@@ -2,6 +2,7 @@
 require dirname(dirname(__FILE__)) . '/inc/Connection.php';
 require_once dirname(dirname(__FILE__)) . '/inc/ProfileMedia.php';
 require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
+require_once dirname(dirname(__FILE__)) . '/inc/OtpAuth.php';
 header('Content-Type: application/json');
 
 $authSession = lc_require_authenticated_session($dating, $_POST['uid'] ?? null);
@@ -34,6 +35,18 @@ try {
     $dupEmail = lc_row($dating, 'SELECT id FROM tbl_user WHERE email = ? AND id <> ? LIMIT 1', 'si', array($email, $uid));
     if ($dupEmail !== null) {
         lc_json_response(409, false, 'Email Address Already Used!');
+    }
+
+    $existingCcode = lc_normalize_ccode((string)($existing['ccode'] ?? ''));
+    $mobileChanged = ($mobile !== trim((string)($existing['mobile'] ?? '')) || $ccode !== $existingCcode);
+    if ($mobileChanged && lc_otp_is_required($set)) {
+        $otpToken = isset($_POST['otp_token']) ? trim((string)$_POST['otp_token']) : '';
+        $phone = lc_otp_normalize_phone($mobile, $ccode);
+        if ($phone === null || !lc_otp_consume_token($dating, $phone['e164'], 'change_mobile', $otpToken)) {
+            lc_json_response(401, false, 'Please verify your new mobile number with OTP before saving.', array(
+                'code' => 'OTP_REQUIRED',
+            ));
+        }
     }
 
     $previousImages = lc_profile_images($existing);

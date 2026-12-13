@@ -467,7 +467,7 @@ class EditProfileProvider extends ChangeNotifier {
     }
   }
 
- Future<void> finalApiCall(BuildContext context, bool isOtp) async {
+ Future<void> finalApiCall(BuildContext context, bool isOtp, {String? otpToken}) async {
     if (name.text.trim().isEmpty) {
       Fluttertoast.showToast(msg: 'Please enter your name.');
       return;
@@ -519,6 +519,7 @@ class EditProfileProvider extends ChangeNotifier {
       images: newImage,
       height: heightcontrooler.text,
       context: context,
+      otpToken: otpToken,
     );
   }
 

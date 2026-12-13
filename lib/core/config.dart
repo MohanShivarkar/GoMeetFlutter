@@ -44,9 +44,11 @@ class Config {
   static const String chatMediaFile = "/chat_media_file.php";
   static const String fcmTokenApi = "/fcm_token.php";
   static const String sendPushApi = "/send_push.php";
+  static const String agoraTokenApi = "/agora_token.php";
   static const String webVapidKey = String.fromEnvironment(
     'FIREBASE_VAPID_KEY',
-    defaultValue: '',
+    defaultValue:
+        'BIhvKdB3g0nkMkT8t2mvSis4GOMiMVhEgh0PLVxcyZpvtGHWB0MK6sWt9LJUdEhEyt2hlJkIsZWdYleXz3hqyx8',
   );
   static const String mapInfo = "/map_info.php";
   static const String likeDislike = "/like_dislike.php";
@@ -75,6 +77,8 @@ class Config {
   static const String getblockapi = "/getblocklist.php";
   static const String identifyapi = "/identity_doc.php";
   static const String smstypeapi = "/sms_type.php";
+  static const String otpSendApi = "/otp_send.php";
+  static const String otpVerifyApi = "/otp_verify.php";
   static const String msgotpapi = "/msg_otp.php";
   static const String twilyootpapi = "/twilio_otp.php";
   static const String walletupapi = "/wallet_up.php";

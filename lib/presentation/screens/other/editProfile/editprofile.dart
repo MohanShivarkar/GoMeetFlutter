@@ -4,12 +4,14 @@ import 'package:dating/Logic/cubits/editProfile_cubit/editprofile_cubit.dart';
 import 'package:dating/Logic/cubits/editProfile_cubit/editprofile_state.dart';
 import 'package:dating/Logic/cubits/onBording_cubit/onbording_cubit.dart';
 import 'package:dating/core/config.dart';
+import 'package:dating/core/otp_service.dart';
 import 'package:dating/core/ui.dart';
 import 'package:dating/data/models/relationgoalmodel.dart';
 import 'package:dating/data/models/religionmodel.dart';
 import 'package:dating/presentation/firebase/chat_service.dart' show ChatServices;
 import 'package:dating/presentation/screens/other/editProfile/editprofile_provider.dart';
 import 'package:dating/presentation/widgets/main_button.dart';
+import 'package:dating/presentation/widgets/otp_verification_sheet.dart';
 import 'package:dating/presentation/widgets/other_widget.dart';
 import 'package:dating/presentation/widgets/sizeboxx.dart';
 import 'package:flutter/cupertino.dart';
@@ -107,192 +109,47 @@ class _EditProfileState extends State<EditProfile> {
           child: MainButton(
             bgColor: AppColors.appColor,titleColor: Colors.white,
               title: AppLocalizations.of(context)?.translate("Update") ?? "Update",
-              onTap: () {
+              onTap: () async {
               final cubitState = BlocProvider.of<EditProfileCubit>(context).state;
               if (cubitState is EditInerLoadingState || cubitState is EditInnerLoadingState) {
                 return;
               }
               final savedMobile = Provider.of<HomeProvider>(context, listen: false).userlocalDataOrNull?.userLogin?.mobile ?? '';
-              if(editProvider.mobileNumber.text.compareTo(savedMobile) != 0){
+              final savedCcode = OtpService.normalizeCountryCode(
+                Provider.of<HomeProvider>(context, listen: false).userlocalDataOrNull?.userLogin?.ccode ?? '+91',
+              );
+              final currentCcode = OtpService.normalizeCountryCode(editProvider.ccode);
+              final mobileChanged = editProvider.mobileNumber.text.trim() != savedMobile.trim() ||
+                  currentCcode != savedCcode;
 
-
-                if(onbordingCubit.smaTypeApiModel?.otpAuth == "Yes"){
-
-                  // if(onbordingCubit.smaTypeApiModel?.smsType == "Firebase"){
-                  //
-                  //   BlocProvider.of<EditProfileCubit>(context).mobileCheckApi(number: editProvider.mobileNumber.text, ccode: editProvider.ccode).then((value) {
-                  //     if (value == "true") {
-                  //       BlocProvider.of<EditProfileCubit>(context).sendOtpFunction(number: "+${editProvider.ccode} ${editProvider.mobileNumber.text}", context: context);
-                  //     }
-                  //   });
-                  //
-                  // }
-
-                   if (onbordingCubit.smaTypeApiModel?.smsType == "Msg91") {
-
-                    BlocProvider.of<EditProfileCubit>(context).mobileCheckApi(number: editProvider.mobileNumber.text, ccode: editProvider.ccode).then((value) {
-                      if (value == "true") {
-
-                        onbordingCubit.msgotpapi(mobile: "+${editProvider.ccode +editProvider.mobileNumber.text}", context: context).then((value) {
-                          showModalBottomSheet(
-                              context: context,
-                              isDismissible: false,
-                              isScrollControlled: true,
-                              builder: (BuildContext context) {
-                                return Padding(
-                                  padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-                                  child: Container(
-                                    decoration: const BoxDecoration(
-                                      borderRadius: BorderRadius.vertical(
-                                        top: Radius.circular(12),
-                                      ),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(15),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(AppLocalizations.of(context)?.translate("Awesome") ?? "Awesome", style: Theme.of(context).textTheme.headlineSmall),
-                                          const SizedBox(height: 5),
-                                          Text(
-                                            "We have sent the OTP to +${editProvider.ccode} ${editProvider.mobileNumber.text}",
-                                            style: Theme.of(context).textTheme.bodyMedium,
-                                          ),
-                                          const SizedBox(height: 10),
-                                          OTPTextField(
-                                            length: 6,
-                                            width: MediaQuery.of(context).size.width,
-                                            fieldWidth: 45,
-                                            keyboardType: TextInputType.number,
-                                            outlineBorderRadius: 8,
-                                            style: Theme.of(context).textTheme.headlineSmall!,
-                                            textFieldAlignment: MainAxisAlignment.spaceAround,
-                                            fieldStyle: FieldStyle.box,
-                                            otpFieldStyle: OtpFieldStyle(borderColor: Theme.of(context).indicatorColor,errorBorderColor: Theme.of(context).indicatorColor,focusBorderColor: AppColors.appColor,enabledBorderColor: Theme.of(context).indicatorColor,disabledBorderColor: Theme.of(context).indicatorColor,backgroundColor: Theme.of(context).cardColor),
-                                            onChanged: (value) {
-                                              editProvider.otp = value;
-                                              otpvarable = int.parse(editProvider.otp);
-                                              setState(() {});
-                                            },
-                                          ),
-                                          const SizedBox(height: 20),
-                                          MainButton(
-                                            bgColor: AppColors.appColor,
-                                            title: AppLocalizations.of(context)?.translate("Continue") ?? "Continue",
-                                            onTap: () async {
-
-                                              if (onbordingCubit.msgApiModel.otp == otpvarable) {
-                                                editProvider.finalApiCall(context,true);
-                                              }
-                                              else {
-                                                Fluttertoast.showToast(msg: "opt not valide");
-                                              }
-
-                                            },
-                                          )
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              });
-                        },);
-
-                      }
-                    });
-
-
-                  }
-                  else if (onbordingCubit.smaTypeApiModel?.smsType == "Twilio") {
-                    print("******* Twilio *******");
-
-
-                    BlocProvider.of<EditProfileCubit>(context).mobileCheckApi(number: editProvider.mobileNumber.text, ccode: editProvider.ccode).then((value) {
-                      if (value == "true") {
-
-                        onbordingCubit.twilyootp(mobile: "+${editProvider.ccode +editProvider.mobileNumber.text}", context: context).then((value) {
-                          showModalBottomSheet(
-                              context: context,
-                              isDismissible: false,
-                              isScrollControlled: true,
-                              builder: (BuildContext context) {
-                                return Padding(
-                                  padding: EdgeInsets.only(
-                                      bottom: MediaQuery.of(context).viewInsets.bottom),
-                                  child: Container(
-                                    // height: 100,
-                                    decoration: const BoxDecoration(
-                                      borderRadius: BorderRadius.vertical(
-                                        top: Radius.circular(12),
-                                      ),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(15),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(AppLocalizations.of(context)?.translate("Awesome") ?? "Awesome", style: Theme.of(context).textTheme.headlineSmall),
-                                          const SizedBox(height: 5),
-                                          Text(
-                                            "We have sent the OTP to +${editProvider.ccode} ${editProvider.mobileNumber.text}",
-                                            style: Theme.of(context).textTheme.bodyMedium,
-                                          ),
-                                          const SizedBox(height: 10),
-                                          OTPTextField(
-                                            length: 6,
-                                            width: MediaQuery.of(context).size.width,
-                                            fieldWidth: 45,
-                                            keyboardType: TextInputType.number,
-                                            outlineBorderRadius: 8,
-                                            style: Theme.of(context).textTheme.headlineSmall!,
-                                            textFieldAlignment: MainAxisAlignment.spaceAround,
-                                            fieldStyle: FieldStyle.box,
-                                            otpFieldStyle: OtpFieldStyle(borderColor: Theme.of(context).indicatorColor,errorBorderColor: Theme.of(context).indicatorColor,focusBorderColor: AppColors.appColor,enabledBorderColor: Theme.of(context).indicatorColor,disabledBorderColor: Theme.of(context).indicatorColor,backgroundColor: Theme.of(context).cardColor),
-                                            onChanged: (value) {
-                                              editProvider.otp = value;
-                                              otpvarable = int.parse(editProvider.otp);
-                                              setState(() {});
-                                            },
-                                          ),
-                                          const SizedBox(height: 20),
-                                          MainButton(
-                                            bgColor: AppColors.appColor,
-                                            title: AppLocalizations.of(context)?.translate("Continue") ?? "Continue",
-                                            onTap: () async {
-                                              if (onbordingCubit.twilioApiModel.otp == otpvarable) {
-                                                editProvider.finalApiCall(context,true);
-                                              }
-                                              else {
-                                                Fluttertoast.showToast(msg: "opt not valide");
-                                              }
-                                            },
-                                          )
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              });
-                        },);
-
-                      }
-                    });
-
-
-
-                  }
-                  else {
-                    Fluttertoast.showToast(msg: "No Service");
-                  }
-                }else{
-                  print("final else condition");
-                  editProvider.finalApiCall(context,false);
+              if (mobileChanged) {
+                final otpService = OtpService();
+                final sendRes = await otpService.sendOtp(
+                  mobile: editProvider.mobileNumber.text,
+                  ccode: editProvider.ccode,
+                  purpose: OtpPurpose.changeMobile,
+                );
+                if (!mounted) return;
+                if (!sendRes.success) {
+                  Fluttertoast.showToast(msg: sendRes.message);
+                  return;
                 }
-
-              }else{
-               editProvider.finalApiCall(context,false);
+                if (!sendRes.otpRequired) {
+                  editProvider.finalApiCall(context, false);
+                  return;
+                }
+                final otpToken = await showOtpVerificationSheet(
+                  context: context,
+                  mobile: editProvider.mobileNumber.text,
+                  ccode: editProvider.ccode,
+                  purpose: OtpPurpose.changeMobile,
+                  initialSendResult: sendRes,
+                  otpService: otpService,
+                );
+                if (!mounted || otpToken == null || otpToken.isEmpty) return;
+                editProvider.finalApiCall(context, false, otpToken: otpToken);
+              } else {
+                editProvider.finalApiCall(context, false);
               }
 
               }),
@@ -371,6 +228,7 @@ class _EditProfileState extends State<EditProfile> {
                                                         ChatServices.resolveAvatarUrl(
                                                             editProvider.networkOldImage[a].toString(),
                                                             Config.baseUrl)),
+                                                    onError: (_, __) {},
                                                     fit: BoxFit.cover)),
                                         ),
                                         Positioned(
@@ -412,9 +270,13 @@ class _EditProfileState extends State<EditProfile> {
                                               image: DecorationImage(
                                                   image: (kIsWeb
                                                       ? (a < editProvider.newImageBytes.length
-                                                          ? MemoryImage(editProvider.newImageBytes[a])
+                                                          ? ResizeImage(
+                                                              MemoryImage(editProvider.newImageBytes[a]),
+                                                              width: 480,
+                                                            )
                                                           : NetworkImage(editProvider.newImage[a].path))
                                                       : FileImage(File(editProvider.newImage[a].path))) as ImageProvider,
+                                                  onError: (_, __) {},
                                                   fit: BoxFit.cover)),
                                         ),
                                         Positioned(
@@ -892,6 +754,7 @@ class _EditProfileState extends State<EditProfile> {
                                                                       24,
                                                                       width:
                                                                       24,
+                                                                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                                                     )
                                                                   ],
                                                                 ),
@@ -976,6 +839,7 @@ class _EditProfileState extends State<EditProfile> {
                                                                       24,
                                                                       width:
                                                                       24,
+                                                                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                                                     )
                                                                   ],
                                                                 ),
@@ -1042,6 +906,7 @@ class _EditProfileState extends State<EditProfile> {
                                                   "${Config.baseUrl}${data.img}",
                                                   height: 24,
                                                   width: 24,
+                                                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                                 )
                                               ],
                                             ),
@@ -1224,6 +1089,7 @@ class _EditProfileState extends State<EditProfile> {
                                                                       24,
                                                                       width:
                                                                       24,
+                                                                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                                                     )
                                                                   ],
                                                                 ),
@@ -1311,6 +1177,7 @@ class _EditProfileState extends State<EditProfile> {
                                                                       24,
                                                                       width:
                                                                       24,
+                                                                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                                                     )
                                                                   ],
                                                                 ),
@@ -1377,6 +1244,7 @@ class _EditProfileState extends State<EditProfile> {
                                                   "${Config.baseUrl}${data.img}",
                                                   height: 24,
                                                   width: 24,
+                                                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                                 )
                                               ],
                                             ),

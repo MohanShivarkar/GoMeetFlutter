@@ -1,11 +1,13 @@
 import 'package:dating/Logic/cubits/onBording_cubit/onbording_cubit.dart';
 import 'package:dating/Logic/cubits/onBording_cubit/onbording_state.dart';
+import 'package:dating/core/otp_service.dart';
 import 'package:dating/presentation/screens/BottomNavBar/home_screen.dart';
 import 'package:dating/presentation/screens/splash_bording/creat_steps.dart';
 import 'package:dating/presentation/screens/splash_bording/onBordingProvider/onbording_provider.dart';
 import 'package:dating/presentation/screens/pwa/core_pwa_home_screen.dart';
 import 'package:dating/presentation/widgets/main_button.dart';
 import 'package:dating/presentation/widgets/other_widget.dart';
+import 'package:dating/presentation/widgets/otp_verification_sheet.dart';
 import 'package:dating/presentation/widgets/sizeboxx.dart';
 import 'package:dating/presentation/widgets/textfield.dart';
 import 'package:flutter/gestures.dart';
@@ -47,6 +49,146 @@ class _LoginScreenState extends State<LoginScreen> {
 
 
   int? otpvarable;
+
+  void _openForgotPasswordSheet() {
+    showModalBottomSheet(
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      context: context,
+      builder: (sheetContext) {
+        bool isSending = false;
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(15.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppLocalizations.of(sheetContext)?.translate("Enter Number") ?? "Enter Number",
+                      style: Theme.of(sheetContext).textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 10),
+                    IntlPhoneField(
+                      initialCountryCode: "IN",
+                      keyboardType: TextInputType.number,
+                      cursorColor: AppColors.appColor,
+                      showCountryFlag: false,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      disableLengthCheck: true,
+                      controller: onBordingProvider.mobileNumber,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      dropdownIcon: const Icon(Icons.arrow_drop_down),
+                      dropdownTextStyle: Theme.of(sheetContext).textTheme.bodyMedium,
+                      style: Theme.of(sheetContext).textTheme.bodyMedium!,
+                      onCountryChanged: (value) {
+                        onBordingProvider.ccode = onBordingProvider.updateVeriable(value.dialCode);
+                      },
+                      onChanged: (value) {
+                        onBordingProvider.updateNameFiled(
+                          controller: onBordingProvider.mobileNumber,
+                          value: value.number,
+                        );
+                      },
+                      decoration: InputDecoration(
+                        helperText: null,
+                        hintText: AppLocalizations.of(sheetContext)?.translate("Mobile Number") ?? "Mobile Number",
+                        hintStyle: Theme.of(sheetContext).textTheme.bodyMedium,
+                        filled: true,
+                        fillColor: Theme.of(sheetContext).cardColor,
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(15),
+                          borderSide: BorderSide(color: AppColors.appColor),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderSide: BorderSide(
+                            color: Theme.of(sheetContext).dividerTheme.color ??
+                                Theme.of(sheetContext).dividerColor,
+                          ),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        border: OutlineInputBorder(
+                          borderSide: const BorderSide(),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                      ),
+                      invalidNumberMessage: AppLocalizations.of(sheetContext)?.translate("Please enter your mobile number") ?? "Please enter your mobile number",
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: MainButton(
+                            title: isSending
+                                ? "Sending..."
+                                : (AppLocalizations.of(sheetContext)?.translate("Continue") ?? "Continue"),
+                            onTap: isSending
+                                ? () {}
+                                : () async {
+                                    final mobile = onBordingProvider.mobileNumber.text.trim();
+                                    final ccode = onBordingProvider.ccode;
+                                    if (mobile.isEmpty) {
+                                      Fluttertoast.showToast(msg: "Please Enter Your Mobile Number");
+                                      return;
+                                    }
+                                    setSheetState(() => isSending = true);
+                                    final otpService = OtpService();
+                                    final sendRes = await otpService.sendOtp(
+                                      mobile: mobile,
+                                      ccode: ccode,
+                                      purpose: OtpPurpose.forgotPassword,
+                                    );
+                                    if (!sheetContext.mounted) return;
+                                    setSheetState(() => isSending = false);
+
+                                    if (!sendRes.success) {
+                                      Fluttertoast.showToast(msg: sendRes.message);
+                                      return;
+                                    }
+
+                                    Navigator.of(sheetContext).pop();
+                                    if (!mounted) return;
+
+                                    if (!sendRes.otpRequired) {
+                                      onBordingProvider.newPassWord(context, mobile, ccode);
+                                      return;
+                                    }
+
+                                    final otpToken = await showOtpVerificationSheet(
+                                      context: context,
+                                      mobile: mobile,
+                                      ccode: ccode,
+                                      purpose: OtpPurpose.forgotPassword,
+                                      initialSendResult: sendRes,
+                                      otpService: otpService,
+                                    );
+                                    if (!mounted || otpToken == null || otpToken.isEmpty) return;
+                                    onBordingProvider.newPassWord(
+                                      context,
+                                      mobile,
+                                      ccode,
+                                      otpToken: otpToken,
+                                    );
+                                  },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -107,576 +249,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         text: TextSpan(children: [
                       TextSpan(
                           text: AppLocalizations.of(context)?.translate("Forgot password? ") ?? "Forgot password? ",
-                          recognizer: TapGestureRecognizer()..onTap = () {
-                            showModalBottomSheet(
-                              isScrollControlled: true,
-                              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                              context: context, builder: (context) {
-                              return Padding(
-                                padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(15.0),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        AppLocalizations.of(context)?.translate("Enter Number") ?? "Enter Number",
-                                        style: Theme.of(context).textTheme.bodyMedium,
-                                        textAlign: TextAlign.center,
-                                      ),
-                                      const SizedBox(height: 10,),
-                                      IntlPhoneField(
-                                        initialCountryCode: "IN",
-                                        keyboardType: TextInputType.number,
-                                        cursorColor: Colors.black,
-                                        showCountryFlag: false,
-                                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                                        disableLengthCheck: true,
-                                        controller: onBordingProvider.mobileNumber,
-                                        autovalidateMode: AutovalidateMode.onUserInteraction,
-
-                                        dropdownIcon: const Icon(
-                                          Icons.arrow_drop_down,
-                                        ),
-                                        dropdownTextStyle: Theme.of(context).textTheme.bodyMedium,
-                                        style: Theme.of(context).textTheme.bodyMedium!,
-                                        onCountryChanged: (value) {
-                                          onBordingProvider.ccode = onBordingProvider.updateVeriable(value.dialCode);
-                                        },
-                                        onChanged: (value) {
-                                          onBordingProvider.updateNameFiled(controller: onBordingProvider.mobileNumber, value: value.number);
-                                        },
-                                        decoration: InputDecoration(
-                                          helperText: null,
-                                          hintText: AppLocalizations.of(context)?.translate("Mobile Number") ?? "Mobile Number",
-                                          hintStyle: Theme.of(context).textTheme.bodyMedium,
-                                          filled: true,
-                                          fillColor: Theme.of(context).cardColor,
-                                          focusedBorder: OutlineInputBorder(
-
-                                            borderRadius: BorderRadius.circular(15),
-                                            borderSide: BorderSide(
-                                              color: AppColors.appColor,
-                                            ),
-                                          ),
-                                          enabledBorder: OutlineInputBorder(
-                                            borderSide: BorderSide(
-                                              color: Theme.of(context).dividerTheme.color ?? Theme.of(context).dividerColor,
-                                            ),
-                                            borderRadius: BorderRadius.circular(15),
-                                          ),
-                                          border: OutlineInputBorder(
-                                            borderSide: const BorderSide(),
-                                            borderRadius: BorderRadius.circular(15),
-                                          ),
-                                        ),
-                                        invalidNumberMessage: AppLocalizations.of(context)?.translate("Please enter your mobile number") ?? "Please enter your mobile number",
-                                      ),
-                                      const SizedBox(height: 10,),
-                                      Row(
-                                        children: [
-                                          Expanded(child: MainButton(title: AppLocalizations.of(context)?.translate("Continue") ?? "Continue",onTap: () {
-
-                                            if(onbordingCubit.smaTypeApiModel?.otpAuth == "Yes"){
-                                              print("otp yes condition");
-
-                                              // if(onbordingCubit.smaTypeApiModel?.smsType == "Firebase"){
-                                              //
-                                              //   if(onBordingProvider.mobileNumber.text.isEmpty){
-                                              //     Fluttertoast.showToast(msg: "Please Enter Your Mobile Number");
-                                              //   }else{
-                                              //     BlocProvider.of<OnbordingCubit>(context).mobileCheckApi(number: onBordingProvider.mobileNumber.text, ccode: onBordingProvider.ccode).then((value) {
-                                              //       if (value == "false") {
-                                              //         BlocProvider.of<OnbordingCubit>(context).sendOtpFunction(number: "+${onBordingProvider.ccode} ${onBordingProvider.mobileNumber.text}", context: context,isForgot: true);
-                                              //       }else{
-                                              //         Navigator.pop(context);
-                                              //         Fluttertoast.showToast(msg: AppLocalizations.of(context)?.translate("Number Not Exist") ?? "Number Not Exist");
-                                              //       }
-                                              //     });
-                                              //   }
-                                              //
-                                              // }
-
-                                              if (onbordingCubit.smaTypeApiModel?.smsType == "Msg91") {
-
-
-                                                if(onBordingProvider.mobileNumber.text.isEmpty){
-                                                  Fluttertoast.showToast(msg: "Please Enter Your Mobile Number");
-                                                }else{
-
-                                                  // onbordingCubit.msgotpapi(mobile: onBordingProvider.ccode + onBordingProvider.mobileNumber.text, context: context).then((value) {
-                                                  onbordingCubit.msgotpapi(mobile: "+${onBordingProvider.ccode + onBordingProvider.mobileNumber.text}", context: context).then((value) {
-                                                    showModalBottomSheet(
-                                                        context: context,
-                                                        isDismissible: false,
-                                                        isScrollControlled: true,
-                                                        builder: (BuildContext context) {
-                                                          return Padding(
-                                                            padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-                                                            child: Container(
-                                                              decoration: const BoxDecoration(
-                                                                borderRadius: BorderRadius.vertical(
-                                                                  top: Radius.circular(12),
-                                                                ),
-                                                              ),
-                                                              child: Padding(
-                                                                padding: const EdgeInsets.all(15),
-                                                                child: Column(
-                                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                                  mainAxisSize: MainAxisSize.min,
-                                                                  children: [
-                                                                    Text("Awesome", style: Theme.of(context).textTheme.headlineSmall),
-                                                                    const SizedBox(height: 5),
-                                                                    RichText(text: TextSpan(children: [
-                                                                      TextSpan(text: AppLocalizations.of(context)?.translate("We have sent the OTP to") ?? "We have sent the OTP to",style: Theme.of(context).textTheme.bodyMedium),
-                                                                      TextSpan(text: " +${onBordingProvider.ccode} ${onBordingProvider.mobileNumber.text}",style: Theme.of(context).textTheme.bodyMedium),
-                                                                    ])),
-                                                                    const SizedBox(height: 10),
-
-                                                                    OTPTextField(
-                                                                      length: 6,
-                                                                      width: MediaQuery.of(context).size.width,
-                                                                      fieldWidth: 45,
-                                                                      keyboardType: TextInputType.number,
-                                                                      outlineBorderRadius: 8,
-                                                                      style: Theme.of(context).textTheme.headlineSmall!,
-                                                                      textFieldAlignment: MainAxisAlignment.spaceAround,
-                                                                      fieldStyle: FieldStyle.box,
-                                                                      otpFieldStyle: OtpFieldStyle(borderColor: Theme.of(context).dividerTheme.color!,errorBorderColor: Theme.of(context).dividerTheme.color!,focusBorderColor: AppColors.appColor,enabledBorderColor: Theme.of(context).dividerTheme.color!,disabledBorderColor: Theme.of(context).dividerTheme.color!,backgroundColor: Theme.of(context).cardColor),
-                                                                      onChanged: (value) {
-                                                                        onBordingProvider.otp = value;
-                                                                        otpvarable = int.parse(onBordingProvider.otp);
-                                                                        print("77777:--- ${otpvarable}");
-                                                                        setState(() {
-
-                                                                        });
-                                                                      },
-                                                                    ),
-
-                                                                    const SizedBox(height: 20),
-                                                                    MainButton(
-                                                                      title: AppLocalizations.of(context)?.translate("Continue") ?? "Continue",
-                                                                      onTap: () async {
-                                                                        if (onbordingCubit.msgApiModel.otp == otpvarable) {
-                                                                          Navigator.pop(context);
-                                                                          onBordingProvider.newPassWord(context,onBordingProvider.mobileNumber.text,onBordingProvider.ccode);
-                                                                        }
-                                                                        else {
-                                                                          Fluttertoast.showToast(msg: "opt not valide");
-                                                                        }
-                                                                      },
-
-                                                                    )
-                                                                  ],
-                                                                ),
-                                                              ),
-                                                            ),
-                                                          );
-                                                        });
-                                                  },);
-
-                                                }
-
-                                              }
-
-                                              else if (onbordingCubit.smaTypeApiModel?.smsType == "Twilio") {
-                                                print("******* Twilio *******");
-
-                                                BlocProvider.of<OnbordingCubit>(context).mobileCheckApi(number: onBordingProvider.mobileNumber.text, ccode: onBordingProvider.ccode).then((value) {
-                                                  if (value == "true") {
-
-                                                    onbordingCubit.twilyootp(mobile: "+${onBordingProvider.ccode + onBordingProvider.mobileNumber.text}", context: context).then((value) {
-                                                      showModalBottomSheet(
-                                                          context: context,
-                                                          isDismissible: false,
-                                                          isScrollControlled: true,
-                                                          builder: (BuildContext context) {
-                                                            return Padding(
-                                                              padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-                                                              child: Container(
-                                                                decoration: const BoxDecoration(
-                                                                  borderRadius: BorderRadius.vertical(
-                                                                    top: Radius.circular(12),
-                                                                  ),
-                                                                ),
-                                                                child: Padding(
-                                                                  padding: const EdgeInsets.all(15),
-                                                                  child: Column(
-                                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                                    mainAxisSize: MainAxisSize.min,
-                                                                    children: [
-                                                                      Text("Awesome", style: Theme.of(context).textTheme.headlineSmall),
-                                                                      const SizedBox(height: 5),
-                                                                      RichText(text: TextSpan(children: [
-                                                                        // TextSpan(text: "We have sent the OTP to".tr,style: Theme.of(context).textTheme.bodyMedium),
-                                                                        TextSpan(text: AppLocalizations.of(context)?.translate("We have sent the OTP to") ?? "We have sent the OTP to",style: Theme.of(context).textTheme.bodyMedium),
-                                                                        TextSpan(text: " +${onBordingProvider.ccode} ${onBordingProvider.mobileNumber.text}",style: Theme.of(context).textTheme.bodyMedium),
-                                                                      ])),
-                                                                      const SizedBox(height: 10),
-
-                                                                      OTPTextField(
-                                                                        length: 6,
-                                                                        width: MediaQuery.of(context).size.width,
-                                                                        fieldWidth: 45,
-                                                                        keyboardType: TextInputType.number,
-                                                                        outlineBorderRadius: 8,
-                                                                        style: Theme.of(context).textTheme.headlineSmall!,
-                                                                        textFieldAlignment: MainAxisAlignment.spaceAround,
-                                                                        fieldStyle: FieldStyle.box,
-                                                                        otpFieldStyle: OtpFieldStyle(borderColor: Theme.of(context).dividerTheme.color!,errorBorderColor: Theme.of(context).dividerTheme.color!,focusBorderColor: AppColors.appColor,enabledBorderColor: Theme.of(context).dividerTheme.color!,disabledBorderColor: Theme.of(context).dividerTheme.color!,backgroundColor: Theme.of(context).cardColor),
-                                                                        onChanged: (value) {
-                                                                          onBordingProvider.otp = value;
-                                                                          otpvarable = int.parse(onBordingProvider.otp);
-                                                                          print("77777:--- ${otpvarable}");
-                                                                          setState(() {
-
-                                                                          });
-                                                                        },
-                                                                      ),
-
-                                                                      const SizedBox(height: 20),
-                                                                      MainButton(
-                                                                        // title: "Continue".tr,
-                                                                        title: AppLocalizations.of(context)?.translate("Continue") ?? "Continue",
-                                                                        onTap: () async {
-
-                                                                          if (onbordingCubit.twilioApiModel.otp == otpvarable) {
-
-                                                                            Navigator.pop(context);
-                                                                            onBordingProvider.newPassWord(context,onBordingProvider.mobileNumber.text,onBordingProvider.ccode);
-
-                                                                          }
-                                                                          else {
-                                                                            Fluttertoast.showToast(msg: "opt not valide");
-                                                                          }
-
-                                                                        },
-
-                                                                      )
-                                                                    ],
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                            );
-                                                          });
-                                                    },);
-
-                                                  }
-                                                });
-
-
-                                              }
-
-                                              else {
-                                                Fluttertoast.showToast(msg: "No Service");
-                                              }
-
-                                            }else{
-                                              print("otp No condition");
-
-                                              onBordingProvider.newPassWord(context,onBordingProvider.mobileNumber.text,onBordingProvider.ccode);
-
-                                            }
-
-
-                                          },))
-
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },);
-                          },
+                          recognizer: TapGestureRecognizer()..onTap = _openForgotPasswordSheet,
                           style: Theme.of(context).textTheme.bodySmall!),
                       TextSpan(
                           text: AppLocalizations.of(context)?.translate("Reset it") ?? "Reset it",
-                          recognizer: TapGestureRecognizer()..onTap = () {
-                            showModalBottomSheet(
-                              isScrollControlled: true,
-                              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                              context: context, builder: (context) {
-                              return Padding(
-                                padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(15.0),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        AppLocalizations.of(context)?.translate("Enter Number") ?? "Enter Number",
-                                        style: Theme.of(context).textTheme.bodyMedium,
-                                        textAlign: TextAlign.center,
-                                      ),
-                                      const SizedBox(height: 10,),
-                                      IntlPhoneField(
-                                        initialCountryCode: "IN",
-                                        keyboardType: TextInputType.number,
-                                        cursorColor: Colors.black,
-                                        showCountryFlag: false,
-                                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                                        disableLengthCheck: true,
-                                        controller: onBordingProvider.mobileNumber,
-                                        autovalidateMode: AutovalidateMode.onUserInteraction,
-
-                                        dropdownIcon: const Icon(
-                                          Icons.arrow_drop_down,
-                                        ),
-                                        dropdownTextStyle: Theme.of(context).textTheme.bodyMedium,
-                                        style: Theme.of(context).textTheme.bodyMedium!,
-                                        onCountryChanged: (value) {
-                                          onBordingProvider.ccode = onBordingProvider.updateVeriable(value.dialCode);
-                                        },
-                                        onChanged: (value) {
-                                          onBordingProvider.updateNameFiled(controller: onBordingProvider.mobileNumber, value: value.number);
-                                        },
-                                        decoration: InputDecoration(
-                                          helperText: null,
-                                          hintText: AppLocalizations.of(context)?.translate("Mobile Number") ?? "Mobile Number",
-                                          hintStyle: Theme.of(context).textTheme.bodyMedium,
-                                          filled: true,
-                                          fillColor: Theme.of(context).cardColor,
-                                          focusedBorder: OutlineInputBorder(
-
-                                            borderRadius: BorderRadius.circular(15),
-                                            borderSide: BorderSide(
-                                              color: AppColors.appColor,
-                                            ),
-                                          ),
-                                          enabledBorder: OutlineInputBorder(
-                                            borderSide: BorderSide(
-                                              color: Theme.of(context).dividerTheme.color ?? Theme.of(context).dividerColor,
-                                            ),
-                                            borderRadius: BorderRadius.circular(15),
-                                          ),
-                                          border: OutlineInputBorder(
-                                            borderSide: const BorderSide(),
-                                            borderRadius: BorderRadius.circular(15),
-                                          ),
-                                        ),
-                                        invalidNumberMessage: AppLocalizations.of(context)?.translate("Please enter your mobile number") ?? "Please enter your mobile number",
-                                      ),
-                                      const SizedBox(height: 10,),
-                                      Row(
-                                        children: [
-                                          Expanded(child: MainButton(title: AppLocalizations.of(context)?.translate("Continue") ?? "Continue",onTap: () {
-
-                                            if(onbordingCubit.smaTypeApiModel?.otpAuth == "Yes"){
-                                              print("otp yes condition");
-
-                                              // if(onbordingCubit.smaTypeApiModel?.smsType == "Firebase"){
-                                              //
-                                              //   if(onBordingProvider.mobileNumber.text.isEmpty){
-                                              //     Fluttertoast.showToast(msg: "Please Enter Your Mobile Number");
-                                              //   }else{
-                                              //     BlocProvider.of<OnbordingCubit>(context).mobileCheckApi(number: onBordingProvider.mobileNumber.text, ccode: onBordingProvider.ccode).then((value) {
-                                              //       if (value == "false") {
-                                              //         BlocProvider.of<OnbordingCubit>(context).sendOtpFunction(number: "+${onBordingProvider.ccode} ${onBordingProvider.mobileNumber.text}", context: context,isForgot: true);
-                                              //       }else{
-                                              //         Navigator.pop(context);
-                                              //         Fluttertoast.showToast(msg: AppLocalizations.of(context)?.translate("Number Not Exist") ?? "Number Not Exist");
-                                              //       }
-                                              //     });
-                                              //   }
-                                              //
-                                              // }
-
-                                              if (onbordingCubit.smaTypeApiModel?.smsType == "Msg91") {
-
-
-                                                if(onBordingProvider.mobileNumber.text.isEmpty){
-                                                  Fluttertoast.showToast(msg: "Please Enter Your Mobile Number");
-                                                }else{
-
-                                                  onbordingCubit.msgotpapi(mobile: "+${onBordingProvider.ccode + onBordingProvider.mobileNumber.text}", context: context).then((value) {
-                                                    showModalBottomSheet(
-                                                        context: context,
-                                                        isDismissible: false,
-                                                        isScrollControlled: true,
-                                                        builder: (BuildContext context) {
-                                                          return Padding(
-                                                            padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-                                                            child: Container(
-                                                              decoration: const BoxDecoration(
-                                                                borderRadius: BorderRadius.vertical(
-                                                                  top: Radius.circular(12),
-                                                                ),
-                                                              ),
-                                                              child: Padding(
-                                                                padding: const EdgeInsets.all(15),
-                                                                child: Column(
-                                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                                  mainAxisSize: MainAxisSize.min,
-                                                                  children: [
-                                                                    Text("Awesome", style: Theme.of(context).textTheme.headlineSmall),
-                                                                    const SizedBox(height: 5),
-                                                                    RichText(text: TextSpan(children: [
-                                                                      TextSpan(text: AppLocalizations.of(context)?.translate("We have sent the OTP to") ?? "We have sent the OTP to",style: Theme.of(context).textTheme.bodyMedium),
-                                                                      TextSpan(text: " +${onBordingProvider.ccode} ${onBordingProvider.mobileNumber.text}",style: Theme.of(context).textTheme.bodyMedium),
-                                                                    ])),
-                                                                    const SizedBox(height: 10),
-
-                                                                    OTPTextField(
-                                                                      length: 6,
-                                                                      width: MediaQuery.of(context).size.width,
-                                                                      fieldWidth: 45,
-                                                                      keyboardType: TextInputType.number,
-                                                                      outlineBorderRadius: 8,
-                                                                      style: Theme.of(context).textTheme.headlineSmall!,
-                                                                      textFieldAlignment: MainAxisAlignment.spaceAround,
-                                                                      fieldStyle: FieldStyle.box,
-                                                                      otpFieldStyle: OtpFieldStyle(borderColor: Theme.of(context).dividerTheme.color!,errorBorderColor: Theme.of(context).dividerTheme.color!,focusBorderColor: AppColors.appColor,enabledBorderColor: Theme.of(context).dividerTheme.color!,disabledBorderColor: Theme.of(context).dividerTheme.color!,backgroundColor: Theme.of(context).cardColor),
-                                                                      onChanged: (value) {
-                                                                        onBordingProvider.otp = value;
-                                                                        otpvarable = int.parse(onBordingProvider.otp);
-                                                                        print("77777:--- ${otpvarable}");
-                                                                        setState(() {
-
-                                                                        });
-                                                                      },
-                                                                    ),
-
-                                                                    const SizedBox(height: 20),
-                                                                    MainButton(
-                                                                      title: AppLocalizations.of(context)?.translate("Continue") ?? "Continue",
-                                                                      onTap: () async {
-
-
-                                                                        if (onbordingCubit.msgApiModel.otp == otpvarable) {
-                                                                          Navigator.pop(context);
-                                                                          onBordingProvider.newPassWord(context,onBordingProvider.mobileNumber.text,onBordingProvider.ccode);
-                                                                        }
-                                                                        else {
-                                                                          Fluttertoast.showToast(msg: "opt not valide");
-                                                                        }
-
-
-                                                                      },
-
-                                                                    )
-                                                                  ],
-                                                                ),
-                                                              ),
-                                                            ),
-                                                          );
-                                                        });
-                                                  },);
-
-                                                }
-
-                                              }
-
-                                              else if (onbordingCubit.smaTypeApiModel?.smsType == "Twilio") {
-                                                print("******* Twilio *******");
-
-                                                BlocProvider.of<OnbordingCubit>(context).mobileCheckApi(number: onBordingProvider.mobileNumber.text, ccode: onBordingProvider.ccode).then((value) {
-                                                  if (value == "true") {
-
-                                                    onbordingCubit.twilyootp(mobile: "+${onBordingProvider.ccode + onBordingProvider.mobileNumber.text}", context: context).then((value) {
-                                                      showModalBottomSheet(
-                                                          context: context,
-                                                          isDismissible: false,
-                                                          isScrollControlled: true,
-                                                          builder: (BuildContext context) {
-                                                            return Padding(
-                                                              padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-                                                              child: Container(
-                                                                decoration: const BoxDecoration(
-                                                                  borderRadius: BorderRadius.vertical(
-                                                                    top: Radius.circular(12),
-                                                                  ),
-                                                                ),
-                                                                child: Padding(
-                                                                  padding: const EdgeInsets.all(15),
-                                                                  child: Column(
-                                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                                    mainAxisSize: MainAxisSize.min,
-                                                                    children: [
-                                                                      Text("Awesome", style: Theme.of(context).textTheme.headlineSmall),
-                                                                      const SizedBox(height: 5),
-                                                                      RichText(text: TextSpan(children: [
-                                                                        TextSpan(text: AppLocalizations.of(context)?.translate("We have sent the OTP to") ?? "We have sent the OTP to",style: Theme.of(context).textTheme.bodyMedium),
-                                                                        TextSpan(text: " +${onBordingProvider.ccode} ${onBordingProvider.mobileNumber.text}",style: Theme.of(context).textTheme.bodyMedium),
-                                                                      ])),
-                                                                      const SizedBox(height: 10),
-
-                                                                      OTPTextField(
-                                                                        length: 6,
-                                                                        width: MediaQuery.of(context).size.width,
-                                                                        fieldWidth: 45,
-                                                                        keyboardType: TextInputType.number,
-                                                                        outlineBorderRadius: 8,
-                                                                        style: Theme.of(context).textTheme.headlineSmall!,
-                                                                        textFieldAlignment: MainAxisAlignment.spaceAround,
-                                                                        fieldStyle: FieldStyle.box,
-                                                                        otpFieldStyle: OtpFieldStyle(borderColor: Theme.of(context).dividerTheme.color!,errorBorderColor: Theme.of(context).dividerTheme.color!,focusBorderColor: AppColors.appColor,enabledBorderColor: Theme.of(context).dividerTheme.color!,disabledBorderColor: Theme.of(context).dividerTheme.color!,backgroundColor: Theme.of(context).cardColor),
-                                                                        onChanged: (value) {
-                                                                          onBordingProvider.otp = value;
-                                                                          otpvarable = int.parse(onBordingProvider.otp);
-                                                                          print("77777:--- ${otpvarable}");
-                                                                          setState(() {
-
-                                                                          });
-                                                                        },
-                                                                      ),
-
-                                                                      const SizedBox(height: 20),
-                                                                      MainButton(
-                                                                        title: AppLocalizations.of(context)?.translate("Continue") ?? "Continue",
-                                                                        onTap: () async {
-
-
-
-
-                                                                          if (onbordingCubit.twilioApiModel.otp == otpvarable) {
-                                                                            Navigator.pop(context);
-                                                                            onBordingProvider.newPassWord(context,onBordingProvider.mobileNumber.text,onBordingProvider.ccode);
-                                                                          }
-                                                                          else {
-                                                                            Fluttertoast.showToast(msg: "opt not valide");
-                                                                          }
-
-                                                                        },
-
-                                                                      )
-                                                                    ],
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                            );
-                                                          });
-                                                    },);
-
-                                                  }
-                                                });
-
-
-                                              }
-
-                                              else {
-                                                Fluttertoast.showToast(msg: "No Service");
-                                              }
-
-                                            }else{
-                                              print("otp No condition");
-
-                                              onBordingProvider.newPassWord(context,onBordingProvider.mobileNumber.text,onBordingProvider.ccode);
-
-                                            }
-
-                                          },))
-
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },);
-                            },
+                          recognizer: TapGestureRecognizer()..onTap = _openForgotPasswordSheet,
                           style: Theme.of(context).textTheme.bodySmall!.copyWith(color: AppColors.appColor),
                       ),
                     ])),

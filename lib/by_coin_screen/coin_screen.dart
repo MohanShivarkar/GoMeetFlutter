@@ -999,7 +999,14 @@ class _ByCoiinState extends State<ByCoiin> {
                                                                                                     borderRadius: BorderRadius.circular(12),
                                                                                                     border: Border.all(color: Theme.of(context).dividerTheme.color!)
                                                                                                 ),
-                                                                                                child: Image.network("${Config.baseUrl}${state.payment[index].img}")),
+                                                                                                child: ClipRRect(
+                                                                                                  borderRadius: BorderRadius.circular(11),
+                                                                                                  child: Image.network(
+                                                                                                    "${Config.baseUrl}${state.payment[index].img}",
+                                                                                                    fit: BoxFit.contain,
+                                                                                                    errorBuilder: (_, __, ___) => const Icon(Icons.payment_rounded, color: Colors.grey),
+                                                                                                  ),
+                                                                                                )),
                                                                                             const SizedBox(width: 10,),
                                                                                             Expanded(
                                                                                               flex: 10,
@@ -1049,7 +1056,14 @@ class _ByCoiinState extends State<ByCoiin> {
                                                                                                       borderRadius: BorderRadius.circular(12),
                                                                                                       border: Border.all(color: Theme.of(context).dividerTheme.color!)
                                                                                                   ),
-                                                                                                  child: Image.network("${Config.baseUrl}${state.payment[index].img}")
+                                                                                                  child: ClipRRect(
+                                                                                                    borderRadius: BorderRadius.circular(11),
+                                                                                                    child: Image.network(
+                                                                                                      "${Config.baseUrl}${state.payment[index].img}",
+                                                                                                      fit: BoxFit.contain,
+                                                                                                      errorBuilder: (_, __, ___) => const Icon(Icons.payment_rounded, color: Colors.grey),
+                                                                                                    ),
+                                                                                                  )
                                                                                               ),
                                                                                               const SizedBox(width: 10,),
                                                                                               Expanded(

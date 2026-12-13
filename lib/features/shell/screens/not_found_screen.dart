@@ -9,8 +9,9 @@ class NotFoundScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFF0F0F1A),
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 500),
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 500),
           child: Padding(
             padding:
                 const EdgeInsets.symmetric(horizontal: 24.0, vertical: 48.0),
@@ -69,6 +70,7 @@ class NotFoundScreen extends StatelessWidget {
               ],
             ),
           ),
+        ),
         ),
       ),
     );

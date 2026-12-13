@@ -80,14 +80,23 @@ class _Coin_Withdraw_ScreenState extends State<Coin_Withdraw_Screen> {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Image(image: NetworkImage("${Config.baseUrl}${byCoinProvider.myGiftListApiModel.giflist[a].giftImg}"),height: 50,),
+                            Image(
+                              image: NetworkImage("${Config.baseUrl}${byCoinProvider.myGiftListApiModel.giflist[a].giftImg}"),
+                              height: 50,
+                              errorBuilder: (_, __, ___) => const Icon(Icons.card_giftcard_rounded, size: 40, color: Colors.grey),
+                            ),
                             const SizedBox(height: 5,),
                             Container(
                               height: 40,
                               width: 40,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                image: DecorationImage(image: NetworkImage("${Config.baseUrl}${byCoinProvider.myGiftListApiModel.giflist[a].img}"),fit: BoxFit.cover),
+                                color: Theme.of(context).cardColor,
+                                image: DecorationImage(
+                                  image: NetworkImage("${Config.baseUrl}${byCoinProvider.myGiftListApiModel.giflist[a].img}"),
+                                  onError: (_, __) {},
+                                  fit: BoxFit.cover,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 5,),

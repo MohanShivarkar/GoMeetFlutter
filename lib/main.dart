@@ -128,12 +128,30 @@ class LoveCloudApp extends StatelessWidget {
                   builder: (context, child) {
                     Widget current = child ?? const SizedBox();
                     if (kIsWeb) {
-                      current = Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 480),
-                          child: current,
+                      final mq = MediaQuery.of(context);
+                      final constrainedWidth =
+                          mq.size.width > 480 ? 480.0 : mq.size.width;
+                      final isDark =
+                          theme.themeData.brightness == Brightness.dark;
+                      current = ColoredBox(
+                        color: isDark
+                            ? const Color(0xFF090B10)
+                            : const Color(0xFFF1F3F7),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 480),
+                            child: MediaQuery(
+                              data: mq.copyWith(
+                                size: Size(constrainedWidth, mq.size.height),
+                              ),
+                              child: ClipRect(
+                                child: OfflineBanner(child: current),
+                              ),
+                            ),
+                          ),
                         ),
                       );
+                      return current;
                     }
                     return OfflineBanner(child: current);
                   },

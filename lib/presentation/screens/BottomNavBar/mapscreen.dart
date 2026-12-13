@@ -115,6 +115,7 @@ class _MapScreenState extends State<MapScreen> {
     homeProvider = Provider.of<HomeProvider>(context);
     if (!homeProvider.hasLocation) {
       return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: SafeArea(
           child: Center(
             child: Padding(
@@ -122,14 +123,25 @@ class _MapScreenState extends State<MapScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    "Location is unavailable. Enable location access to use map search.",
-                    textAlign: TextAlign.center,
+                  Icon(
+                    Icons.location_off_rounded,
+                    size: 52,
+                    color: AppColors.appColor,
                   ),
                   const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: _retryLocation,
-                    child: const Text("Retry location"),
+                  Text(
+                    "Location is unavailable. Enable location access to use map search.",
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: 220,
+                    child: MainButton(
+                      bgColor: AppColors.appColor,
+                      title: "Retry location",
+                      onTap: _retryLocation,
+                    ),
                   ),
                 ],
               ),

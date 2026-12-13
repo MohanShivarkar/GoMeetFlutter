@@ -76,7 +76,7 @@ class _CoinHistoryState extends State<CoinHistory> with TickerProviderStateMixin
                       labelColor: Colors.white,
                       physics: const BouncingScrollPhysics(),
                       indicatorSize: TabBarIndicatorSize.tab,
-                      unselectedLabelColor: Colors.black,
+                      unselectedLabelColor: Theme.of(context).indicatorColor,
                       dividerColor: Colors.transparent,
                       labelStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(fontSize: 14),
                       tabs: <Widget>[
@@ -236,7 +236,13 @@ class _CoinHistoryState extends State<CoinHistory> with TickerProviderStateMixin
                                                       child: Text(AppLocalizations.of(context)?.translate("Proof") ?? "Proof",style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontSize: 15,fontWeight: FontWeight.bold)),
                                                     ),
                                                     const Spacer(),
-                                                    Image(image: NetworkImage('${Config.baseUrl}/${byCoinProvider.payOutListApiModel.payoutlist[index].proof}'),height: 80,width: 80,),
+                                                    Image(
+                                                      image: NetworkImage('${Config.baseUrl}/${byCoinProvider.payOutListApiModel.payoutlist[index].proof}'),
+                                                      height: 80,
+                                                      width: 80,
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder: (_, __, ___) => const Icon(Icons.receipt_long_rounded, size: 40, color: Colors.grey),
+                                                    ),
                                                   ],
                                                 ) : const SizedBox(),
                                                 const SizedBox(height: 20,),

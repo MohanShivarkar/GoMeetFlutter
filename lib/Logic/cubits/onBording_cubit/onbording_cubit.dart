@@ -197,6 +197,7 @@ class OnbordingCubit extends Cubit<OnbordingState> {
     required String religon,
     required List images,
     required context,
+    String? otpToken,
   }) async {
     emit(LoadingState());
     try {
@@ -244,6 +245,8 @@ class OnbordingCubit extends Cubit<OnbordingState> {
         'longs': long,
         'religion': religon,
         'size': images.length,
+        if (otpToken != null && otpToken.trim().isNotEmpty)
+          'otp_token': otpToken.trim(),
       };
       for (int a = 0; a < images.length; a++) {
         if (kIsWeb) {
@@ -369,12 +372,20 @@ class OnbordingCubit extends Cubit<OnbordingState> {
     }
   }
 
-  Future forgotPassApi({required String mobile, required String password, required String ccode, required context}) async {
+  Future forgotPassApi({
+    required String mobile,
+    required String password,
+    required String ccode,
+    required context,
+    String? otpToken,
+  }) async {
     try {
       Map data = {
         "mobile": mobile.trim(),
         "password": password,
         "ccode": normalizeCountryCode(ccode),
+        if (otpToken != null && otpToken.trim().isNotEmpty)
+          "otp_token": otpToken.trim(),
       };
       Response response = await _api.sendRequest
           .post("${Config.baseUrlApi}${Config.forgetPassword}", data: data);

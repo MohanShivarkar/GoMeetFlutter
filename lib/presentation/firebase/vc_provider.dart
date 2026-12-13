@@ -1,5 +1,6 @@
 import 'package:agora_rtc_engine/agora_rtc_engine.dart'
     if (dart.library.html) 'package:dating/stubs/agora_stub.dart';
+import 'package:dating/core/agora_token_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart'
@@ -20,7 +21,13 @@ class VcProvider extends ChangeNotifier {
     return _engine!;
   }
 
-  Future<void> initAgora(appId, token, channel, context) async {
+  Future<void> initAgora(
+    appId,
+    token,
+    channel,
+    context, {
+    int uid = 0,
+  }) async {
     _disposedCall = false;
     callError = null;
     localUserJoined = false;
@@ -70,8 +77,21 @@ class VcProvider extends ChangeNotifier {
             }
             notifyListeners();
           },
-          onTokenPrivilegeWillExpire: (RtcConnection connection, String token) {
+          onTokenPrivilegeWillExpire: (RtcConnection connection, String _) async {
             debugPrint('[AgoraVideo] Token expiring for channel ${connection.channelId}');
+            if (_disposedCall || _engine == null) return;
+            final refreshed = await AgoraTokenService().fetchToken(
+              channel: channel.toString(),
+              callType: 'video',
+              fallbackAppId: appId.toString(),
+            );
+            if (!_disposedCall && refreshed.success && refreshed.token.isNotEmpty) {
+              try {
+                await _engine?.renewToken(refreshed.token);
+              } catch (e) {
+                debugPrint('[AgoraVideo] renewToken failed: $e');
+              }
+            }
           },
           onError: (ErrorCodeType err, String msg) {
             if (_disposedCall) return;
@@ -89,7 +109,7 @@ class VcProvider extends ChangeNotifier {
       await rtc.joinChannel(
         token: token,
         channelId: channel,
-        uid: 0,
+        uid: uid,
         options: const ChannelMediaOptions(),
       );
     } catch (e) {

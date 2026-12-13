@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:dating/core/agora_token_service.dart';
 import 'package:dating/core/config.dart';
 import 'package:dating/core/web_call_helper.dart';
 import 'package:dating/presentation/firebase/call_signal_helper.dart';
@@ -7,6 +8,7 @@ import 'package:dating/presentation/firebase/chat_service.dart' show ChatService
 import 'package:dating/presentation/screens/AudioCall/audiocall_provider.dart';
 import 'package:dating/presentation/screens/splash_bording/splash_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:provider/provider.dart';
 import '../../../core/ui.dart';
 import '../../firebase/chat_page.dart';
@@ -49,12 +51,31 @@ class _PickUpAudioCallState extends State<PickUpAudioCall> {
     });
   }
 
-  Future<void> _initAudioCall(String effectiveKey) async {
-    await audioCallProvider.setupVoiceSDKEngine(effectiveKey);
+  Future<void> _initAudioCall(String fallbackAppId) async {
+    final tokenRes = await AgoraTokenService().fetchToken(
+      channel: widget.channel,
+      callType: 'audio',
+      fallbackAppId: fallbackAppId,
+    );
+    if (!mounted || _isClosing) return;
+    if (!tokenRes.success) {
+      audioCallProvider.updateIsLoading(false);
+      Fluttertoast.showToast(msg: tokenRes.message);
+      _endCallAndPop();
+      return;
+    }
+    await audioCallProvider.setupVoiceSDKEngine(
+      tokenRes.appId,
+      channel: widget.channel,
+    );
     if (!mounted || _isClosing) return;
     audioCallProvider.stopwatch = Stopwatch();
     audioCallProvider.managetimer();
-    await audioCallProvider.join(widget.channel, effectiveKey);
+    await audioCallProvider.join(
+      widget.channel,
+      tokenRes.token,
+      rtcUid: tokenRes.uid,
+    );
     if (!mounted || _isClosing) return;
     audioCallProvider.updateIsLoading(false);
   }

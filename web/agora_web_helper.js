@@ -16,6 +16,7 @@ window.agoraWebBridge = {
   onUserOfflineCallback: null,
   onErrorCallback: null,
   onConnectionStateCallback: null,
+  onTokenPrivilegeWillExpireCallback: null,
 
   _ringtoneAudioCtx: null,
   _ringtoneInterval: null,
@@ -256,6 +257,13 @@ window.agoraWebBridge = {
       }
     });
 
+    this.client.on("token-privilege-will-expire", () => {
+      console.log("[AgoraWeb] Token privilege will expire");
+      if (this.onTokenPrivilegeWillExpireCallback) {
+        try { this.onTokenPrivilegeWillExpireCallback(this.channel || ""); } catch(e) {}
+      }
+    });
+
     this.client.on("user-left", (user, reason) => {
       console.log("[AgoraWeb] Remote user left:", user.uid, "reason:", reason);
       delete this.remoteUsers[user.uid];
@@ -434,6 +442,16 @@ window.agoraWebBridge = {
       }
     } catch (e) {
       console.warn("[AgoraWeb] switchCamera error:", e);
+    }
+  },
+
+  renewToken: async function(newToken) {
+    if (!this.client || !newToken) return;
+    try {
+      await this.client.renewToken(String(newToken));
+      console.log("[AgoraWeb] Token renewed successfully");
+    } catch (e) {
+      console.warn("[AgoraWeb] renewToken error:", e);
     }
   },
 

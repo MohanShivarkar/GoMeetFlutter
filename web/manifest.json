@@ -1,8 +1,12 @@
 {
+    "id": "/app/",
     "name": "LoveCloud",
     "short_name": "LoveCloud",
     "start_url": ".",
+    "scope": ".",
     "display": "standalone",
+    "display_override": ["standalone", "minimal-ui"],
+    "categories": ["social", "lifestyle"],
     "background_color": "#0E1118",
     "theme_color": "#FF4458",
     "description": "LoveCloud - Match, Chat & Date.",

@@ -279,11 +279,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             homeProvider.currentIndex = 0;
           }
           final avatarUrl = _currentUserAvatarUrl();
-          return Container(
-            // height: 70,
-            margin: const EdgeInsets.symmetric(vertical: 20),
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            color: Theme.of(context).scaffoldBackgroundColor,
+          return SafeArea(
+            bottom: false,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              color: Theme.of(context).scaffoldBackgroundColor,
             width: MediaQuery.of(context).size.width,
             child: Column(
               children: [
@@ -385,6 +385,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 ),
 
               ],
+            ),
             ),
           );
           }else{

@@ -1,6 +1,7 @@
 <?php
 require dirname(__DIR__) . '/inc/Connection.php';
 require_once dirname(__DIR__) . '/inc/UserAuth.php';
+require_once dirname(__DIR__) . '/inc/OtpAuth.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -9,6 +10,7 @@ try {
     $mobile = isset($data['mobile']) ? trim(strip_tags((string)$data['mobile'])) : '';
     $password = isset($data['password']) ? strip_tags((string)$data['password']) : '';
     $ccode = lc_normalize_ccode(isset($data['ccode']) ? (string)$data['ccode'] : '');
+    $otpToken = isset($data['otp_token']) ? trim((string)$data['otp_token']) : '';
 
     if ($mobile === '' || $password === '' || $ccode === '') {
         lc_json_response(400, false, 'Something Went wrong  try again !');
@@ -33,11 +35,21 @@ try {
         lc_json_response(403, false, 'This account is unavailable.');
     }
 
+    if (lc_otp_is_required($set)) {
+        $phone = lc_otp_normalize_phone($mobile, $ccode);
+        if ($phone === null || !lc_otp_consume_token($dating, $phone['e164'], 'forgot_password', $otpToken)) {
+            lc_json_response(401, false, 'Please verify your mobile number with OTP before resetting password.', array(
+                'code' => 'OTP_REQUIRED',
+            ));
+        }
+    }
+
+    $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
     $stmt = lc_statement(
         $dating,
         'UPDATE tbl_user SET password = ? WHERE id = ? AND status = 1',
         'si',
-        array($password, (int)$user['id'])
+        array($hashedPassword, (int)$user['id'])
     );
     $stmt->close();
 

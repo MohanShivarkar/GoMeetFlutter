@@ -2,6 +2,10 @@ void downloadApkImpl({String url = '/app/lovecloud.apk', String filename = 'love
   // No-op on mobile native
 }
 
-void triggerPwaInstallImpl() {
-  // No-op on mobile native
-}
+bool triggerPwaInstallImpl() => false;
+
+bool isPwaStandaloneImpl() => false;
+
+bool canPromptPwaInstallImpl() => false;
+
+String getPwaPlatformImpl() => 'desktop';

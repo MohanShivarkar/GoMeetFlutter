@@ -27,8 +27,8 @@ messaging.onBackgroundMessage((payload) => {
 
   const options = {
     body: body,
-    icon: notification.icon || '/icons/Icon-192.png',
-    badge: '/icons/Icon-192.png',
+    icon: notification.icon || '/app/icons/Icon-192.png',
+    badge: '/app/icons/Icon-192.png',
     tag: 'lovecloud_' + type + '_' + (data.id || 'general'),
     renotify: true,
     requireInteraction: type === 'audio_call' || type === 'video_call',
@@ -51,7 +51,7 @@ self.addEventListener('notificationclick', (event) => {
   if (channel) params.set('push_channel', String(channel));
 
   const query = params.toString();
-  const targetUrl = self.location.origin + '/' + (query ? ('?' + query) : '');
+  const targetUrl = self.location.origin + '/app/' + (query ? ('?' + query) : '');
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {

@@ -107,6 +107,7 @@ class EditProfileCubit extends Cubit<EditProfileState> {
     required List images,
     required bool isOtp,
     required BuildContext context,
+    String? otpToken,
   }) async {
     if (state is EditInerLoadingState) return null;
     emit(EditInerLoadingState());
@@ -132,6 +133,8 @@ class EditProfileCubit extends Cubit<EditProfileState> {
         'religion': religon,
         'size': images.length,
         'height': height.trim(),
+        if (otpToken != null && otpToken.trim().isNotEmpty)
+          'otp_token': otpToken.trim(),
       };
 
       for (int a = 0; a < images.length; a++) {

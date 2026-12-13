@@ -38,10 +38,21 @@
 
   <title>LoveCloud</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #0E1118;
+      overscroll-behavior-y: none;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+    }
+  </style>
 
   <!-- Version Check & Smart Cache Eviction Script (Preserves User Data / Login) -->
   <script>
     (async function() {
+      if (navigator.onLine === false) return;
       const STORAGE_KEY = '_lovecloud_active_version';
       try {
         const res = await fetch('version.json?_t=' + Date.now(), {
@@ -79,19 +90,40 @@
     })();
   </script>
   <script>
+    window.deferredPrompt = null;
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       window.deferredPrompt = e;
     });
+    window.addEventListener('appinstalled', () => {
+      window.deferredPrompt = null;
+    });
+    window.isLoveCloudStandalone = function() {
+      return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+        || window.navigator.standalone === true;
+    };
+    window.canPromptLoveCloudInstall = function() {
+      return Boolean(window.deferredPrompt);
+    };
+    window.getLoveCloudPlatform = function() {
+      const ua = (navigator.userAgent || '').toLowerCase();
+      if (/iphone|ipad|ipod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+        return 'ios';
+      }
+      if (/android/.test(ua)) {
+        return 'android';
+      }
+      return 'desktop';
+    };
     window.installLoveCloudPwa = function() {
       if (window.deferredPrompt) {
-        window.deferredPrompt.prompt();
-        window.deferredPrompt.userChoice.then((choiceResult) => {
-          window.deferredPrompt = null;
-        });
-      } else {
-        alert("To install: Tap your browser's menu (⋮) and select 'Install app' or 'Add to Home screen'.");
+        const promptEvent = window.deferredPrompt;
+        window.deferredPrompt = null;
+        promptEvent.prompt();
+        promptEvent.userChoice.catch(() => {});
+        return 'prompted';
       }
+      return 'unavailable';
     };
   </script>
 </head>

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:agora_rtc_engine/agora_rtc_engine.dart'
     if (dart.library.html) 'package:dating/stubs/agora_stub.dart';
+import 'package:dating/core/agora_token_service.dart';
 import 'package:dating/presentation/firebase/call_signal_helper.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -48,7 +49,7 @@ class AudioCallProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> setupVoiceSDKEngine(appId) async {
+  Future<void> setupVoiceSDKEngine(appId, {String channel = ''}) async {
     _disposedCall = false;
     callError = null;
     isJoined = false;
@@ -94,6 +95,21 @@ class AudioCallProvider extends ChangeNotifier {
             }
             notifyListeners();
           },
+          onTokenPrivilegeWillExpire: (RtcConnection connection, String _) async {
+            if (_disposedCall || _agoraEngine == null || channel.isEmpty) return;
+            final refreshed = await AgoraTokenService().fetchToken(
+              channel: channel,
+              callType: 'audio',
+              fallbackAppId: appId.toString(),
+            );
+            if (!_disposedCall && refreshed.success && refreshed.token.isNotEmpty) {
+              try {
+                await _agoraEngine?.renewToken(refreshed.token);
+              } catch (e) {
+                debugPrint('[AgoraAudio] renewToken failed: $e');
+              }
+            }
+          },
           onError: (ErrorCodeType err, String msg) {
             if (_disposedCall) return;
             callError = msg.isNotEmpty ? msg : 'Audio call connection error.';
@@ -109,8 +125,11 @@ class AudioCallProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> join(channel, token) async {
+  Future<void> join(channel, token, {int? rtcUid}) async {
     if (_disposedCall || _agoraEngine == null) return;
+    if (rtcUid != null) {
+      uid = rtcUid;
+    }
     try {
       const options = ChannelMediaOptions(
         clientRoleType: ClientRoleType.clientRoleBroadcaster,

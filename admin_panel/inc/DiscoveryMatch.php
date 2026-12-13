@@ -257,7 +257,7 @@ function lc_discovery_profiles($dating, $uid, $lat = null, $long = null, $filter
         : ($viewer['radius_search'] ?? 0);
     $radius = is_numeric($radiusValue) ? (float)$radiusValue : 0;
     if ($radius > 0 && $coordinates !== null) {
-        $distanceExpression = "(6371 * ACOS(LEAST(1, GREATEST(-1, SIN(RADIANS(?)) * SIN(RADIANS(CAST(NULLIF(u.lats, '') AS DECIMAL(10,6)))) + COS(RADIANS(?)) * COS(RADIANS(CAST(NULLIF(u.lats, '') AS DECIMAL(10,6)))) * COS(RADIANS(CAST(NULLIF(u.longs, '') AS DECIMAL(10,6)) - ?)))))";
+        $distanceExpression = "(6371 * ACOS(LEAST(1, GREATEST(-1, SIN(RADIANS(?)) * SIN(RADIANS(CAST(NULLIF(u.lats, '') AS DECIMAL(10,6)))) + COS(RADIANS(?)) * COS(RADIANS(CAST(NULLIF(u.lats, '') AS DECIMAL(10,6)))) * COS(RADIANS(CAST(NULLIF(u.longs, '') AS DECIMAL(10,6)) - ?))))))";
         $conditions[] = "NULLIF(TRIM(u.lats), '') IS NOT NULL AND NULLIF(TRIM(u.longs), '') IS NOT NULL AND $distanceExpression <= ?";
         $types .= 'dddd';
         $params[] = $coordinates[0];

@@ -466,125 +466,112 @@ class _BottomBarState extends State<BottomBar> {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
-                  child: Container(
-                    height: 63,
-                    margin: const EdgeInsets.only(top: 10,bottom: 10,left: 15,right: 15),
-                    decoration: BoxDecoration(
-                      color: const Color(0xff27262B),
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: [
-                        BlocBuilder<HomePageCubit, HomePageStates>(
-                            builder: (context, state) {
-                            if(state is HomeCompleteState){
-                              return ListView.builder(
-                                clipBehavior: Clip.none,
-                                itemCount: bottomItemsIcons.length,
-                                shrinkWrap: true,
-                                padding: EdgeInsets.zero,
-                                scrollDirection: Axis.horizontal,
-                                itemBuilder: (context, index) {
-                                  return InkWell(
-                                      onTap: () {
-                                        homeProvider.setSelectPage(index);
-                                        if(homeProvider.selectPageIndex == 2 && state.homeData.likeMenu == "0") {
-                                          homeProvider.setSelectPage(0);
-                                          Navigator.pushNamed(context, PremiumScreen.premiumScreenRoute);
-                                        }else if(homeProvider.selectPageIndex == 3 && (state.homeData.chat == "0")) {
-                                          homeProvider.setSelectPage(0);
-                                          Navigator.pushNamed(context, PremiumScreen.premiumScreenRoute);
+                  child: SafeArea(
+                    top: false,
+                    child: Container(
+                      height: 63,
+                      margin: const EdgeInsets.only(top: 8, bottom: 10, left: 15, right: 15),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xff27262B),
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      child: BlocBuilder<HomePageCubit, HomePageStates>(
+                        builder: (context, state) {
+                          final isLoaded = state is HomeCompleteState;
+                          return Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: List.generate(bottomItemsIcons.length, (index) {
+                              final isSelected = homeProvider.selectPageIndex == index;
+                              return Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(28),
+                                  onTap: isLoaded
+                                      ? () {
+                                          homeProvider.setSelectPage(index);
+                                          if (homeProvider.selectPageIndex == 2 &&
+                                              state.homeData.likeMenu == "0") {
+                                            homeProvider.setSelectPage(0);
+                                            Navigator.pushNamed(
+                                                context, PremiumScreen.premiumScreenRoute);
+                                          } else if (homeProvider.selectPageIndex == 3 &&
+                                              (state.homeData.chat == "0")) {
+                                            homeProvider.setSelectPage(0);
+                                            Navigator.pushNamed(
+                                                context, PremiumScreen.premiumScreenRoute);
+                                          }
                                         }
-                                      },
-                                      child: Container(
-                                        height: 45,
-                                        width: constraints.maxWidth * 0.1833,
-                                       margin: const EdgeInsets.symmetric(vertical: 5),
-                                       decoration: BoxDecoration(
-                                           color: homeProvider.selectPageIndex == index ? AppColors.white : Colors.transparent,
-                                         shape: BoxShape.circle,
-                                       ),
-                                        child: Stack(
-                                          clipBehavior: Clip.none,
-                                          alignment: Alignment.center,
-                                          children: [
-                                            SvgPicture.asset(
-                                              homeProvider.selectPageIndex == index ? bottomItemsIconsfill[index] : bottomItemsIcons[index],
-                                              width: 22,
-                                              height: 22,
-                                              color: homeProvider.selectPageIndex == index
+                                      : null,
+                                  child: Center(
+                                    child: Container(
+                                      height: 46,
+                                      width: 46,
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? AppColors.white
+                                            : Colors.transparent,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Stack(
+                                        clipBehavior: Clip.none,
+                                        alignment: Alignment.center,
+                                        children: [
+                                          SvgPicture.asset(
+                                            isSelected
+                                                ? bottomItemsIconsfill[index]
+                                                : bottomItemsIcons[index],
+                                            width: 22,
+                                            height: 22,
+                                            colorFilter: ColorFilter.mode(
+                                              isSelected
                                                   ? AppColors.appColor
                                                   : AppColors.white,
+                                              BlendMode.srcIn,
                                             ),
-                                            if (index == 3 && _totalUnreadChatCount > 0)
-                                              Positioned(
-                                                top: 4,
-                                                right: 12,
-                                                child: Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                                                  decoration: BoxDecoration(
-                                                    color: AppColors.appColor,
-                                                    borderRadius: BorderRadius.circular(10),
-                                                    border: Border.all(color: const Color(0xff27262B), width: 1.5),
-                                                  ),
-                                                  child: Text(
-                                                    _totalUnreadChatCount > 99 ? '99+' : '$_totalUnreadChatCount',
-                                                    textAlign: TextAlign.center,
-                                                    style: const TextStyle(
-                                                      color: Colors.white,
-                                                      fontSize: 9,
-                                                      fontWeight: FontWeight.bold,
-                                                    ),
+                                          ),
+                                          if (isLoaded &&
+                                              index == 3 &&
+                                              _totalUnreadChatCount > 0)
+                                            Positioned(
+                                              top: 2,
+                                              right: 2,
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                    horizontal: 5, vertical: 1),
+                                                constraints: const BoxConstraints(
+                                                    minWidth: 16, minHeight: 16),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.appColor,
+                                                  borderRadius: BorderRadius.circular(10),
+                                                  border: Border.all(
+                                                      color: const Color(0xff27262B),
+                                                      width: 1.5),
+                                                ),
+                                                child: Text(
+                                                  _totalUnreadChatCount > 99
+                                                      ? '99+'
+                                                      : '$_totalUnreadChatCount',
+                                                  textAlign: TextAlign.center,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 9,
+                                                    fontWeight: FontWeight.bold,
                                                   ),
                                                 ),
                                               ),
-                                          ],
-                                        ),
-                                      ));
-                                },
-                              );
-                            }else{
-                              return ListView.builder(
-                                clipBehavior: Clip.none,
-                                itemCount: bottomItemsIcons.length,
-                                shrinkWrap: true,
-                                scrollDirection: Axis.horizontal,
-                                itemBuilder: (context, index) {
-
-                                  return Container(
-                                    height: 50,
-                                    width: constraints.maxWidth * 0.1833,
-                                    margin: const EdgeInsets.symmetric(vertical: 5),
-                                    decoration: BoxDecoration(
-                                        color: homeProvider.selectPageIndex == index ? AppColors.white : Colors.transparent,
-                                        shape: BoxShape.circle
+                                            ),
+                                        ],
+                                      ),
                                     ),
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-
-                                        SvgPicture.asset(
-                                          homeProvider.selectPageIndex == index ? bottomItemsIconsfill[index] : bottomItemsIcons[index],
-                                          width: 22,
-                                          height: 22,
-                                          color: homeProvider.selectPageIndex == index
-                                              ? AppColors.appColor
-                                              : AppColors.white,
-                                        ),
-
-                                      ],
-                                    ),
-                                  );
-                                },
+                                  ),
+                                ),
                               );
-                            }
-                          }
-                        ),
-                         ],
-                       ),
-                     ),
+                            }),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
                 ),
                  ],
                ),

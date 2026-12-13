@@ -19,7 +19,7 @@ class SizBoxW extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    double width = MediaQuery.of(context).size.width;
+    final double width = MediaQuery.of(context).size.width.clamp(0.0, 480.0);
     return SizedBox(
       width: width * size,
     );
