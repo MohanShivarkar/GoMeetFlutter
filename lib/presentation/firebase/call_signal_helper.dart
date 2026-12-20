@@ -9,7 +9,7 @@ class CallSignalHelper {
   static const String defaultTestingAppId = '3b2d066ea4da4c84ad4492ea72780653';
 
   static const int incomingCallMaxAgeSeconds = 45;
-  static const int outgoingRingTimeoutSeconds = 35;
+  static const int outgoingRingTimeoutSeconds = 45;
 
   /// Deterministic Agora channel ID for two distinct user IDs.
   static String channelIdFor(String uidA, String uidB) =>

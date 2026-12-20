@@ -648,8 +648,16 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
         ),
       );
 
-      // 3. If receiver is online, proceed to direct Agora call
+      // 3. If receiver is online, proceed to direct Agora call.
+      // IMPORTANT: Set isVc/isAudio active BEFORE writing user_calls so the
+      // receiver never reads stale `isVc: false` from a previous call.
       if (isReceiverOnline) {
+        if (callType == "video") {
+          await isvc(channelId, true);
+        } else {
+          await isAudio(channelId, null);
+        }
+
         await FirebaseFirestore.instance.collection("user_calls").doc(targetUid).set(
           CallSignalHelper.buildInvitePayload(
             channelId: channelId,
@@ -661,11 +669,9 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
         );
 
         if (callType == "video") {
-          await isvc(channelId, true);
           if (!mounted) return;
           Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId, targetUid: targetUid)));
         } else {
-          await isAudio(channelId, null);
           if (!mounted) return;
           final callUserData = {
             "id": targetUid,
@@ -792,6 +798,11 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                     Navigator.pop(dialogCtx);
                     chattingProvider.updateIsLoading(true);
                     try {
+                      if (callType == "video") {
+                        await isvc(channelId, true);
+                      } else {
+                        await isAudio(channelId, null);
+                      }
                       await FirebaseFirestore.instance.collection("user_calls").doc(targetUid).set(
                         CallSignalHelper.buildInvitePayload(
                           channelId: channelId,
@@ -802,11 +813,9 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                         ),
                       );
                       if (callType == "video") {
-                        await isvc(channelId, true);
                         if (!mounted) return;
                         Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId, targetUid: targetUid)));
                       } else {
-                        await isAudio(channelId, null);
                         if (!mounted) return;
                         final callUserData = {
                           "id": targetUid,
@@ -1328,8 +1337,22 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
 
 final FirebaseFirestore _firebaseStorage = FirebaseFirestore.instance;
 
-Future isvc(channel, bool isvc) async {
-  await _firebaseStorage.collection("chat_rooms").doc(channel).collection("isVcAvailable").doc(channel).set({"isVc": isvc});
+Future isvc(channel, bool isvc, {bool? accepted}) async {
+  final payload = <String, dynamic>{
+    "isVc": isvc,
+    "updatedAt": FieldValue.serverTimestamp(),
+  };
+  if (accepted != null) {
+    payload["accepted"] = accepted;
+  } else if (isvc) {
+    payload["accepted"] = false;
+  }
+  await _firebaseStorage
+      .collection("chat_rooms")
+      .doc(channel)
+      .collection("isVcAvailable")
+      .doc(channel)
+      .set(payload, SetOptions(merge: true));
 }
 
 Future isAudio(channel, isvc) async {

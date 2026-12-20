@@ -13,6 +13,7 @@ class VcProvider extends ChangeNotifier {
   RtcEngine? _engine;
   bool muteUnmute = false;
   bool videoMuted = false;
+  bool isReconnecting = false;
   String? callError;
   bool _disposedCall = false;
 
@@ -30,6 +31,7 @@ class VcProvider extends ChangeNotifier {
   }) async {
     _disposedCall = false;
     callError = null;
+    isReconnecting = false;
     localUserJoined = false;
     _remoteUid = null;
     muteUnmute = false;
@@ -68,7 +70,18 @@ class VcProvider extends ChangeNotifier {
           onUserJoined: (RtcConnection connection, int remoteUid, int elapsed) {
             if (_disposedCall) return;
             _remoteUid = remoteUid;
+            isReconnecting = false;
             notifyListeners();
+          },
+          onConnectionStateChanged: (RtcConnection connection, ConnectionStateType state, ConnectionChangedReasonType reason) {
+            if (_disposedCall) return;
+            if (state == ConnectionStateType.connectionStateReconnecting) {
+              isReconnecting = true;
+              notifyListeners();
+            } else if (state == ConnectionStateType.connectionStateConnected) {
+              isReconnecting = false;
+              notifyListeners();
+            }
           },
           onUserOffline: (RtcConnection connection, int remoteUid, UserOfflineReasonType reason) {
             if (_disposedCall) return;
@@ -156,6 +169,7 @@ class VcProvider extends ChangeNotifier {
     _remoteUid = null;
     muteUnmute = false;
     videoMuted = false;
+    isReconnecting = false;
     callError = null;
     if (rtc != null) {
       try { await rtc.leaveChannel(); } catch (_) {}

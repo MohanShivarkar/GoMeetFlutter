@@ -27,6 +27,8 @@ class _VideoCallState extends State<VideoCall> {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _signalSubscription;
   Timer? _callTimeoutTimer;
   bool _isClosing = false;
+  bool _hasSeenActiveSignal = false;
+  bool _remoteAccepted = false;
 
   @override
   void initState() {
@@ -39,7 +41,7 @@ class _VideoCallState extends State<VideoCall> {
     _callTimeoutTimer = Timer(
       const Duration(seconds: CallSignalHelper.outgoingRingTimeoutSeconds),
       () {
-        if (mounted && !_isClosing && vcProvider.remoteUid == null) {
+        if (mounted && !_isClosing && vcProvider.remoteUid == null && !_remoteAccepted) {
           Fluttertoast.showToast(msg: "User is not available right now. Please try again.");
           _endCallAndPop();
         }
@@ -55,7 +57,19 @@ class _VideoCallState extends State<VideoCall> {
         .listen((event) {
       if (!mounted || _isClosing || event.data() == null) return;
       final data = event.data()!;
+      if (data["accepted"] == true && !_remoteAccepted) {
+        _remoteAccepted = true;
+        _callTimeoutTimer?.cancel();
+      }
+      if (data["isVc"] == true) {
+        _hasSeenActiveSignal = true;
+        return;
+      }
       if (data["isVc"] == false) {
+        // Ignore stale cached false from an earlier ended call before sync
+        if (event.metadata.isFromCache && !_hasSeenActiveSignal) {
+          return;
+        }
         _closeOnce();
       }
     });
@@ -138,8 +152,8 @@ class _VideoCallState extends State<VideoCall> {
             ),
           ),
 
-          // Non-blocking error/permission banner
-          if (vcProvider.callError != null)
+          // Non-blocking error/reconnecting banner
+          if (vcProvider.callError != null || vcProvider.isReconnecting)
             Positioned(
               top: MediaQuery.of(context).padding.top + 12,
               left: 16,
@@ -147,11 +161,15 @@ class _VideoCallState extends State<VideoCall> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: Colors.red.shade900.withOpacity(0.9),
+                  color: vcProvider.isReconnecting
+                      ? Colors.amber.shade900.withOpacity(0.92)
+                      : Colors.red.shade900.withOpacity(0.9),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  vcProvider.callError!,
+                  vcProvider.isReconnecting
+                      ? "Reconnecting video call..."
+                      : vcProvider.callError!,
                   style: const TextStyle(color: Colors.white, fontSize: 12),
                 ),
               ),

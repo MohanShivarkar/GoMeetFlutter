@@ -28,6 +28,7 @@ class _PickUpCallState extends State<PickUpCall> {
   late VcProvider vcProvider;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _signalSub;
   bool _isClosing = false;
+  bool _hasSeenActiveSignal = false;
 
   @override
   void initState() {
@@ -48,6 +49,7 @@ class _PickUpCallState extends State<PickUpCall> {
     final channelId = (widget.userData[ids] ?? '').toString().trim();
     if (channelId.isNotEmpty) {
       // Do NOT overwrite the caller's signal doc on open — just listen for remote cancel.
+      // Ignore stale cached `false` snapshots left over from a previous call.
       _signalSub = FirebaseFirestore.instance
           .collection("chat_rooms")
           .doc(channelId)
@@ -57,7 +59,14 @@ class _PickUpCallState extends State<PickUpCall> {
           .listen((event) {
         if (!mounted || _isClosing || event.data() == null) return;
         final data = event.data()!;
+        if (data[dataids] == true) {
+          _hasSeenActiveSignal = true;
+          return;
+        }
         if (data[dataids] == false) {
+          if (event.metadata.isFromCache && !_hasSeenActiveSignal) {
+            return;
+          }
           _closeAndMaybeOpenChat();
         }
       });
@@ -122,6 +131,7 @@ class _PickUpCallState extends State<PickUpCall> {
         ),
       );
     } else {
+      unawaited(isvc(channelId, true, accepted: true).catchError((_) {}));
       navigatorKey.currentState?.push(
         MaterialPageRoute(
           builder: (context) => VideoCall(

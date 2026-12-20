@@ -11,14 +11,18 @@ import 'dart:ui_web' as ui_web;
 import 'package:flutter/material.dart';
 
 class RtcEngine {
+  static int _sessionSeq = 0;
+  int _sessionId = 0;
   RtcEngineEventHandler? _handler;
   String _appId = '';
   bool _isVideo = false;
 
   Future<void> initialize(RtcEngineContext context) async {
     _appId = context.appId;
+    _sessionId = ++_sessionSeq;
     try {
       if (js.context.hasProperty('agoraWebBridge')) {
+        js.context['agoraWebBridge'].callMethod('beginSession', [_sessionId]);
         js.context['agoraWebBridge'].callMethod('initClient', [_appId]);
       }
     } catch (e) {
@@ -66,6 +70,19 @@ class RtcEngine {
           _handler?.onTokenPrivilegeWillExpire?.call(
             RtcConnection(channelId: channelId?.toString()),
             '',
+          );
+        };
+        js.context['agoraWebBridge']['onConnectionStateCallback'] = (dynamic state, dynamic reason) {
+          final stateStr = (state ?? '').toString().toUpperCase();
+          final parsed = stateStr == 'CONNECTED'
+              ? ConnectionStateType.connectionStateConnected
+              : (stateStr == 'RECONNECTING' || stateStr == 'CONNECTING')
+                  ? ConnectionStateType.connectionStateReconnecting
+                  : ConnectionStateType.connectionStateDisconnected;
+          _handler?.onConnectionStateChanged?.call(
+            const RtcConnection(),
+            parsed,
+            ConnectionChangedReasonType.connectionChangedInterrupted,
           );
         };
       }
@@ -117,10 +134,7 @@ class RtcEngine {
     _handler = null;
     try {
       if (js.context.hasProperty('agoraWebBridge')) {
-        js.context['agoraWebBridge']['onJoinSuccessCallback'] = null;
-        js.context['agoraWebBridge']['onUserJoinedCallback'] = null;
-        js.context['agoraWebBridge']['onUserOfflineCallback'] = null;
-        js.context['agoraWebBridge']['onErrorCallback'] = null;
+        js.context['agoraWebBridge'].callMethod('releaseSession', [_sessionId]);
       }
     } catch (_) {}
   }
@@ -192,14 +206,28 @@ class RtcEngineEventHandler {
   final void Function(RtcConnection connection, int remoteUid, int elapsed)? onUserJoined;
   final void Function(RtcConnection connection, int remoteUid, UserOfflineReasonType reason)? onUserOffline;
   final void Function(RtcConnection connection, String token)? onTokenPrivilegeWillExpire;
+  final void Function(RtcConnection connection, ConnectionStateType state, ConnectionChangedReasonType reason)? onConnectionStateChanged;
   final void Function(ErrorCodeType err, String msg)? onError;
   const RtcEngineEventHandler({
     this.onJoinChannelSuccess,
     this.onUserJoined,
     this.onUserOffline,
     this.onTokenPrivilegeWillExpire,
+    this.onConnectionStateChanged,
     this.onError,
   });
+}
+
+enum ConnectionStateType {
+  connectionStateDisconnected,
+  connectionStateConnecting,
+  connectionStateConnected,
+  connectionStateReconnecting,
+  connectionStateFailed,
+}
+
+enum ConnectionChangedReasonType {
+  connectionChangedInterrupted,
 }
 
 enum ErrorCodeType {
@@ -267,52 +295,31 @@ class AgoraVideoView extends StatefulWidget {
 }
 
 class _AgoraVideoViewState extends State<AgoraVideoView> {
-  static bool _registered = false;
+  static int _viewCounter = 0;
   late final String _viewType;
 
   @override
   void initState() {
     super.initState();
     final isLocal = (widget.controller.canvas.uid ?? 0) == 0;
-    _viewType = isLocal ? 'agora-local-video-view' : 'agora-remote-video-view';
-    _registerViewFactory();
-  }
-
-  static void _registerViewFactory() {
-    if (_registered) return;
-    _registered = true;
+    final domId = isLocal ? 'agora-local-video' : 'agora-remote-video';
+    _viewType = '$domId-view-${++_viewCounter}';
 
     ui_web.platformViewRegistry.registerViewFactory(
-      'agora-local-video-view',
+      _viewType,
       (int viewId) {
         final div = html.DivElement()
-          ..id = 'agora-local-video'
+          ..id = domId
           ..style.width = '100%'
           ..style.height = '100%'
-          ..style.backgroundColor = '#000000'
-          ..style.overflow = 'hidden'
-          ..style.borderRadius = '12px';
-        try {
-          if (js.context.hasProperty('agoraWebBridge')) {
-            js.context['agoraWebBridge'].callMethod('onContainerCreated', ['agora-local-video', div]);
-          }
-        } catch (_) {}
-        return div;
-      },
-    );
-
-    ui_web.platformViewRegistry.registerViewFactory(
-      'agora-remote-video-view',
-      (int viewId) {
-        final div = html.DivElement()
-          ..id = 'agora-remote-video'
-          ..style.width = '100%'
-          ..style.height = '100%'
-          ..style.backgroundColor = '#0B0D14'
+          ..style.backgroundColor = isLocal ? '#000000' : '#0B0D14'
           ..style.overflow = 'hidden';
+        if (isLocal) {
+          div.style.borderRadius = '12px';
+        }
         try {
           if (js.context.hasProperty('agoraWebBridge')) {
-            js.context['agoraWebBridge'].callMethod('onContainerCreated', ['agora-remote-video', div]);
+            js.context['agoraWebBridge'].callMethod('onContainerCreated', [domId, div]);
           }
         } catch (_) {}
         return div;
