@@ -57,6 +57,7 @@ class _LoginScreenState extends State<LoginScreen> {
       context: context,
       builder: (sheetContext) {
         bool isSending = false;
+        String? errorMessage;
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
             return Padding(
@@ -121,6 +122,26 @@ class _LoginScreenState extends State<LoginScreen> {
                       invalidNumberMessage: AppLocalizations.of(sheetContext)?.translate("Please enter your mobile number") ?? "Please enter your mobile number",
                     ),
                     const SizedBox(height: 10),
+                    if (errorMessage != null && errorMessage!.isNotEmpty) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.red.withOpacity(0.35)),
+                        ),
+                        child: Text(
+                          errorMessage!,
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     Row(
                       children: [
                         Expanded(
@@ -134,10 +155,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                     final mobile = onBordingProvider.mobileNumber.text.trim();
                                     final ccode = onBordingProvider.ccode;
                                     if (mobile.isEmpty) {
-                                      Fluttertoast.showToast(msg: "Please Enter Your Mobile Number");
+                                      setSheetState(() {
+                                        errorMessage = "Please enter your mobile number.";
+                                      });
                                       return;
                                     }
-                                    setSheetState(() => isSending = true);
+                                    setSheetState(() {
+                                      isSending = true;
+                                      errorMessage = null;
+                                    });
                                     final otpService = OtpService();
                                     final sendRes = await otpService.sendOtp(
                                       mobile: mobile,
@@ -148,6 +174,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                     setSheetState(() => isSending = false);
 
                                     if (!sendRes.success) {
+                                      setSheetState(() {
+                                        errorMessage = sendRes.message.isNotEmpty
+                                            ? sendRes.message
+                                            : "Unable to send OTP right now.";
+                                      });
                                       Fluttertoast.showToast(msg: sendRes.message);
                                       return;
                                     }

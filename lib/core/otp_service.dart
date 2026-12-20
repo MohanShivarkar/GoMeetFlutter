@@ -116,6 +116,8 @@ class OtpService {
             return 'Firebase Blaze billing is required to send real SMS to this number.';
           }
           return 'Phone sign-in is not enabled in Firebase Console yet.';
+        case 'billing-not-enabled':
+          return 'Firebase Blaze billing is required to send real SMS to this number.';
         case 'unauthorized-domain':
           return 'This domain is not authorized in Firebase Auth settings.';
         case 'invalid-verification-code':
