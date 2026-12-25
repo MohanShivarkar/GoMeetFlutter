@@ -70,6 +70,8 @@ class OnBordingProvider with ChangeNotifier {
     email.clear();
     images.clear();
     imageBytes.clear();
+    selfiePhoto = null;
+    selfieBytes = null;
   }
 
   int onboradingCurrent = 0;
@@ -112,7 +114,21 @@ class OnBordingProvider with ChangeNotifier {
 
   List<XFile> images = [];
   List<Uint8List> imageBytes = [];
+  XFile? selfiePhoto;
+  Uint8List? selfieBytes;
   final ImagePicker picker = ImagePicker();
+
+  void setSelfie(XFile file, Uint8List bytes) {
+    selfiePhoto = file;
+    selfieBytes = bytes;
+    notifyListeners();
+  }
+
+  void clearSelfie() {
+    selfiePhoto = null;
+    selfieBytes = null;
+    notifyListeners();
+  }
 
   String ccode = "91";
   List manWoman = ["Man", "Woman", "Other"];

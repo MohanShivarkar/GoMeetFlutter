@@ -94,11 +94,36 @@ try {
         }
     }
 
-    // Validate and store uploaded photos atomically with magic-byte & size checks
-    $uploadedPaths = lc_save_uploaded_other_pics($_FILES, $size);
+    // Require a valid live camera selfie before creating any new user account.
+    if (!isset($_FILES['live_selfie']) || !is_array($_FILES['live_selfie'])) {
+        lc_json_response(422, false, 'Please open your camera and click a live selfie before creating your account.', array(
+            'code' => 'SELFIE_REQUIRED',
+        ));
+    }
+    $selfieFile = $_FILES['live_selfie'];
+    $selfieErr = isset($selfieFile['error']) ? (int)$selfieFile['error'] : UPLOAD_ERR_NO_FILE;
+    if ($selfieErr !== UPLOAD_ERR_OK || empty($selfieFile['tmp_name'])) {
+        lc_json_response(422, false, 'Please capture a valid live selfie using your camera before creating your account.', array(
+            'code' => 'SELFIE_REQUIRED',
+        ));
+    }
+    $selfieRawBytes = @file_get_contents($selfieFile['tmp_name']);
+    $selfieExt = lc_detect_image_extension($selfieRawBytes);
+    list($selfieRelDir, $selfieAbsDir) = lc_ensure_upload_dir('images/profile');
+    $selfieName = 'selfie_' . lc_unique_image_filename($selfieExt);
+    $selfieRelPath = $selfieRelDir . '/' . $selfieName;
+    $selfieAbsPath = $selfieAbsDir . DIRECTORY_SEPARATOR . $selfieName;
+    if (@file_put_contents($selfieAbsPath, $selfieRawBytes) === false) {
+        throw new RuntimeException('Unable to save live selfie image.');
+    }
+    $uploadedPaths[] = $selfieRelPath;
 
-    $multifile = !empty($uploadedPaths) ? implode('$;', $uploadedPaths) : '';
-    $profilePic = !empty($uploadedPaths) ? $uploadedPaths[0] : '';
+    // Validate and store uploaded photos atomically with magic-byte & size checks
+    $galleryPaths = lc_save_uploaded_other_pics($_FILES, $size);
+    $uploadedPaths = array_merge($uploadedPaths, $galleryPaths);
+
+    $multifile = !empty($galleryPaths) ? implode('$;', $galleryPaths) : $selfieRelPath;
+    $profilePic = !empty($galleryPaths) ? $galleryPaths[0] : $selfieRelPath;
 
     $timestamp = date('Y-m-d H:i:s');
     $parentCode = (int)lc_generate_unique_referral_code($dating);
@@ -118,9 +143,9 @@ try {
         'INSERT INTO tbl_user (
             name, email, mobile, rdate, password, ccode, refercode, wallet, code,
             gender, lats, longs, birth_date, search_preference, radius_search,
-            relation_goal, interest, language, religion, other_pic, profile_pic, profile_bio
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        'ssssssidissssssississs',
+            relation_goal, interest, language, religion, other_pic, profile_pic, identity_picture, profile_bio
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'ssssssidissssssississss',
         array(
             $fname,
             $email,
@@ -143,6 +168,7 @@ try {
             $religion,
             $multifile,
             $profilePic,
+            $selfieRelPath,
             $profileBio,
         )
     );

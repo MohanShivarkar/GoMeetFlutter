@@ -7,6 +7,7 @@ import 'package:dating/data/models/relationgoalmodel.dart';
 import 'package:dating/data/models/religionmodel.dart';
 import 'package:dating/presentation/screens/BottomNavBar/home_screen.dart';
 import 'package:dating/presentation/screens/splash_bording/onBordingProvider/onbording_provider.dart';
+import 'package:dating/presentation/widgets/live_selfie_camera.dart';
 import 'package:dating/presentation/widgets/otp_verification_sheet.dart';
 import 'package:dating/presentation/widgets/sizeboxx.dart';
 import 'package:dating/presentation/widgets/textfield.dart';
@@ -73,6 +74,79 @@ class _CreatStepsState extends State<CreatSteps> {
 
 
   int? otpvarable;
+  bool _isSubmittingRegistration = false;
+
+  Future<void> _submitRegistration() async {
+    if (_isSubmittingRegistration) return;
+    if (onBordingProvider.selfiePhoto == null ||
+        onBordingProvider.selfieBytes == null ||
+        onBordingProvider.selfieBytes!.isEmpty) {
+      Fluttertoast.showToast(
+        msg: "Please open your camera and click a live selfie before creating your account.",
+      );
+      return;
+    }
+
+    setState(() => _isSubmittingRegistration = true);
+    try {
+      final value = await BlocProvider.of<OnbordingCubit>(context).registerUserApi(
+        name: onBordingProvider.name.text,
+        email: onBordingProvider.email.text,
+        mobile: onBordingProvider.mobileNumber.text,
+        ccode: "+${onBordingProvider.ccode}",
+        bday: onBordingProvider.bdatePicker.toString().split(" ").first,
+        searchPreference: onBordingProvider.maleFemaleBoth(onBordingProvider.select1),
+        rediusSearch: onBordingProvider.kmCounter.toStringAsFixed(2),
+        relationGoal: onBordingProvider.relationGoal.toString(),
+        profileBio: onBordingProvider.bio.text,
+        intrest: onBordingProvider.selectHobi.join(","),
+        language: onBordingProvider.selectedLanguage.join(","),
+        password: onBordingProvider.password.text,
+        refCode: onBordingProvider.referelCode.text,
+        gender: onBordingProvider.maleFemaleOther(onBordingProvider.select),
+        lat: onBordingProvider.lat?.toString() ?? "",
+        long: onBordingProvider.long?.toString() ?? "",
+        religon: onBordingProvider.selectReligion.toString(),
+        images: onBordingProvider.images,
+        selfiePhoto: onBordingProvider.selfiePhoto,
+        selfieBytes: onBordingProvider.selfieBytes,
+        context: context,
+        otpToken: onBordingProvider.verifiedOtpToken,
+      );
+
+      if (value.result == "true") {
+        onBordingProvider.verifiedOtpToken = null;
+        onBordingProvider.name.text = "";
+        onBordingProvider.email.text = "";
+        onBordingProvider.mobileNumber.text = "";
+        onBordingProvider.ccode = "91";
+        onBordingProvider.bdatePicker = null;
+        onBordingProvider.select1 = -1;
+        onBordingProvider.kmCounter = 10;
+        onBordingProvider.relationGoal = -1;
+        onBordingProvider.bio.text = "";
+        onBordingProvider.selectHobi = [];
+        onBordingProvider.selectedLanguage = [];
+        onBordingProvider.password.text = "";
+        onBordingProvider.referelCode.text = "";
+        onBordingProvider.select = -1;
+        onBordingProvider.lat = null;
+        onBordingProvider.long = null;
+        onBordingProvider.selectReligion = -1;
+        onBordingProvider.images = [];
+        onBordingProvider.imageBytes = [];
+        onBordingProvider.clearSelfie();
+        onBordingProvider.updatestepsCount(0);
+        Fluttertoast.showToast(msg: value.responseMsg.toString());
+      } else {
+        Fluttertoast.showToast(msg: value.responseMsg.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmittingRegistration = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +163,9 @@ class _CreatStepsState extends State<CreatSteps> {
         }
       },
       child: Scaffold(
-        floatingActionButton: FloatingActionButton(
+        floatingActionButton: onBordingProvider.stepsCount == 11
+            ? null
+            : FloatingActionButton(
             onPressed: () async {
 
               if (onBordingProvider.name.text.isNotEmpty && onBordingProvider.email.text.isNotEmpty && onBordingProvider.password.text.isNotEmpty && onBordingProvider.stepsCount == 0) {
@@ -147,58 +223,9 @@ class _CreatStepsState extends State<CreatSteps> {
               } else if (onBordingProvider.select1 >= 0 && onBordingProvider.stepsCount == 9) {
                 onBordingProvider.updatestepsCount(10);
               } else if (onBordingProvider.stepsCount == 10 && onBordingProvider.images.length >= 3) {
-                BlocProvider.of<OnbordingCubit>(context).registerUserApi(
-                        name: onBordingProvider.name.text,
-                        email: onBordingProvider.email.text,
-                        mobile: onBordingProvider.mobileNumber.text,
-                        ccode: "+${onBordingProvider.ccode}",
-                        bday: onBordingProvider.bdatePicker.toString().split(" ").first,
-                        searchPreference: onBordingProvider.maleFemaleBoth(onBordingProvider.select1),
-                        rediusSearch: onBordingProvider.kmCounter.toStringAsFixed(2),
-                        relationGoal: onBordingProvider.relationGoal.toString(),
-                        profileBio: onBordingProvider.bio.text,
-                        intrest: onBordingProvider.selectHobi.join(","),
-                        language: onBordingProvider.selectedLanguage.join(","),
-                        password: onBordingProvider.password.text,
-                        refCode: onBordingProvider.referelCode.text,
-                        gender: onBordingProvider.maleFemaleOther(onBordingProvider.select),
-                        lat: onBordingProvider.lat?.toString() ?? "",
-                        long: onBordingProvider.long?.toString() ?? "",
-                        religon: onBordingProvider.selectReligion.toString(),
-                        images: onBordingProvider.images,
-                        context: context,
-                        otpToken: onBordingProvider.verifiedOtpToken)
-                    .then((value) {
-
-                      print("{{{{{{{{{{ value }}}}}}}}}}:- ${value.result}");
-
-                      if(value.result == "true"){
-                        onBordingProvider.verifiedOtpToken = null;
-                        onBordingProvider.name.text = "";
-                        onBordingProvider.email.text = "";
-                        onBordingProvider.mobileNumber.text = "";
-                        onBordingProvider.ccode = "91";
-                        onBordingProvider.bdatePicker = null;
-                        onBordingProvider.select1 = -1;
-                        onBordingProvider.kmCounter = 10;
-                        onBordingProvider.relationGoal = -1;
-                        onBordingProvider.bio.text = "";
-                        onBordingProvider.selectHobi = [];
-                        onBordingProvider.selectedLanguage = [];
-                        onBordingProvider.password.text = "";
-                        onBordingProvider.referelCode.text = "";
-                        onBordingProvider.select = -1;
-                        onBordingProvider.lat = null;
-                        onBordingProvider.long = null;
-                        onBordingProvider.selectReligion = -1;
-                        onBordingProvider.images = [];
-                        Fluttertoast.showToast(msg: value.responseMsg.toString());
-                      }else{
-                        Fluttertoast.showToast(msg: value.responseMsg.toString());
-                      }
-
-
-                });
+                onBordingProvider.updatestepsCount(11);
+              } else if (onBordingProvider.stepsCount == 11) {
+                await _submitRegistration();
               }
               else {
                 if ((onBordingProvider.name.text.isEmpty || onBordingProvider.email.text.isEmpty || onBordingProvider.password.text.isEmpty) && onBordingProvider.stepsCount == 0) {
@@ -280,27 +307,29 @@ class _CreatStepsState extends State<CreatSteps> {
                           ),
                     const SizBoxW(size: 0.05),
                     Expanded(
-                      child: Stack(
-                        children: [
-
-                          Container(
-                            height: 4,
-                            decoration: BoxDecoration(
-                                color: Theme.of(context).dividerTheme.color!,
-                                borderRadius: BorderRadius.circular(10)),
-                            width: MediaQuery.of(context).size.width,
-                          ),
-                          Container(
-                            height: 4,
-                            decoration: BoxDecoration(
-                                color: AppColors.appColor,
-                                borderRadius: BorderRadius.circular(10)),
-                            width: onBordingProvider.stepsCount == 0
-                                ? 10
-                                : (onBordingProvider.stepsCount * 2.6) *
-                                    (MediaQuery.of(context).size.width * 0.027),
-                          ),
-                        ],
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final progress = ((onBordingProvider.stepsCount + 1) / 12)
+                              .clamp(0.08, 1.0);
+                          return Stack(
+                            children: [
+                              Container(
+                                height: 4,
+                                decoration: BoxDecoration(
+                                    color: Theme.of(context).dividerTheme.color!,
+                                    borderRadius: BorderRadius.circular(10)),
+                                width: constraints.maxWidth,
+                              ),
+                              Container(
+                                height: 4,
+                                decoration: BoxDecoration(
+                                    color: AppColors.appColor,
+                                    borderRadius: BorderRadius.circular(10)),
+                                width: constraints.maxWidth * progress,
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                     const SizBoxW(size: 0.05),
@@ -338,6 +367,8 @@ class _CreatStepsState extends State<CreatSteps> {
                     return step10();
                   case 10:
                     return step11();
+                  case 11:
+                    return step12();
                   default:
                     return step1();
                 }
@@ -362,6 +393,22 @@ class _CreatStepsState extends State<CreatSteps> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget step12() {
+    return LiveSelfieCameraView(
+      capturedBytes: onBordingProvider.selfieBytes,
+      isSubmitting: _isSubmittingRegistration,
+      onCaptured: (file, bytes) {
+        onBordingProvider.setSelfie(file, bytes);
+      },
+      onRetake: () {
+        onBordingProvider.clearSelfie();
+      },
+      onCreateAccount: () {
+        _submitRegistration();
+      },
     );
   }
 

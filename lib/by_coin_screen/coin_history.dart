@@ -61,10 +61,14 @@ class _CoinHistoryState extends State<CoinHistory> with TickerProviderStateMixin
                   const SizedBox(height: 5,),
                   Container(
                     alignment: Alignment.center,
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: const Color(0xffF8F8F8),
-                      borderRadius: BorderRadius.circular(65)
+                      color: Theme.of(context).cardColor,
+                      border: Border.all(
+                        color: Theme.of(context).dividerTheme.color ??
+                            Theme.of(context).dividerColor,
+                      ),
+                      borderRadius: BorderRadius.circular(65),
                     ),
                     child: TabBar(
                       indicator: BoxDecoration(
@@ -76,7 +80,8 @@ class _CoinHistoryState extends State<CoinHistory> with TickerProviderStateMixin
                       labelColor: Colors.white,
                       physics: const BouncingScrollPhysics(),
                       indicatorSize: TabBarIndicatorSize.tab,
-                      unselectedLabelColor: Theme.of(context).indicatorColor,
+                      unselectedLabelColor: Theme.of(context).textTheme.bodyMedium?.color ??
+                          Theme.of(context).indicatorColor,
                       dividerColor: Colors.transparent,
                       labelStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(fontSize: 14),
                       tabs: <Widget>[
@@ -92,7 +97,26 @@ class _CoinHistoryState extends State<CoinHistory> with TickerProviderStateMixin
                       controller: _tabController,
                       children: <Widget>[
 
-                        Padding(
+                        byCoinProvider.coinReportApiModel.coinitem.isEmpty
+                            ? Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.monetization_on_outlined,
+                                      size: 48,
+                                      color: Theme.of(context).hintColor,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      AppLocalizations.of(context)?.translate("No coin history yet") ??
+                                          "No coin history yet",
+                                      style: Theme.of(context).textTheme.bodyMedium,
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : Padding(
                           padding: const EdgeInsets.only(left: 5,right: 5),
                           child: ListView.separated(
                               separatorBuilder: (context, index) {
@@ -129,7 +153,26 @@ class _CoinHistoryState extends State<CoinHistory> with TickerProviderStateMixin
                           ),
                         ),
 
-                        Padding(
+                        byCoinProvider.payOutListApiModel.payoutlist.isEmpty
+                            ? Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.account_balance_wallet_outlined,
+                                      size: 48,
+                                      color: Theme.of(context).hintColor,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      AppLocalizations.of(context)?.translate("No withdraw history yet") ??
+                                          "No withdraw history yet",
+                                      style: Theme.of(context).textTheme.bodyMedium,
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : Padding(
                           padding: const EdgeInsets.only(left: 5,right: 5),
                           child: ListView.separated(
                               separatorBuilder: (context, index) {

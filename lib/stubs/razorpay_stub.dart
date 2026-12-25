@@ -6,14 +6,39 @@
 
 // ignore_for_file: avoid_classes_with_only_static_members
 
+import 'package:dating/main.dart' show navigatorKey;
+import 'package:flutter/material.dart';
+
 class Razorpay {
   static const String EVENT_PAYMENT_SUCCESS = 'payment.success';
   static const String EVENT_PAYMENT_ERROR = 'payment.error';
   static const String EVENT_EXTERNAL_WALLET = 'payment.external_wallet';
 
-  void open(Map<String, dynamic> options) {}
-  void on(String event, Function handler) {}
-  void clear() {}
+  final Map<String, Function> _handlers = {};
+
+  void open(Map<String, dynamic> options) {
+    const msg = 'Razorpay checkout is currently available on mobile. Please use Stripe or Wallet on Web.';
+    final errHandler = _handlers[EVENT_PAYMENT_ERROR];
+    if (errHandler != null) {
+      try {
+        errHandler(PaymentFailureResponse(1, msg, null));
+      } catch (_) {}
+    }
+    final ctx = navigatorKey.currentContext;
+    if (ctx != null) {
+      ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(
+        const SnackBar(content: Text(msg)),
+      );
+    }
+  }
+
+  void on(String event, Function handler) {
+    _handlers[event] = handler;
+  }
+
+  void clear() {
+    _handlers.clear();
+  }
 }
 
 class PaymentSuccessResponse {

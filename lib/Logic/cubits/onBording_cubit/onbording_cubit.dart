@@ -198,6 +198,8 @@ class OnbordingCubit extends Cubit<OnbordingState> {
     required List images,
     required context,
     String? otpToken,
+    dynamic selfiePhoto,
+    List<int>? selfieBytes,
   }) async {
     emit(LoadingState());
     try {
@@ -248,6 +250,27 @@ class OnbordingCubit extends Cubit<OnbordingState> {
         if (otpToken != null && otpToken.trim().isNotEmpty)
           'otp_token': otpToken.trim(),
       };
+      if (selfieBytes != null && selfieBytes.isNotEmpty) {
+        fields['live_selfie_captured'] = '1';
+        fields['live_selfie'] = MultipartFile.fromBytes(
+          selfieBytes,
+          filename: 'live_selfie_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        );
+      } else if (selfiePhoto != null) {
+        fields['live_selfie_captured'] = '1';
+        if (kIsWeb) {
+          final bytes = await selfiePhoto.readAsBytes();
+          fields['live_selfie'] = MultipartFile.fromBytes(
+            bytes,
+            filename: 'live_selfie_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          );
+        } else {
+          fields['live_selfie'] = await MultipartFile.fromFile(
+            selfiePhoto.path,
+            filename: 'live_selfie_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          );
+        }
+      }
       for (int a = 0; a < images.length; a++) {
         if (kIsWeb) {
           final bytes = await images[a].readAsBytes();

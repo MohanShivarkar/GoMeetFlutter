@@ -539,9 +539,9 @@ class HomeProvider extends ChangeNotifier {
         .color!, height: 25);
   }
 
-  double filterRadius = 0;
-  RangeValues ageRangeValues = const RangeValues(16, 40);
-  int searchPreference = -1;
+  double filterRadius = 100;
+  RangeValues ageRangeValues = const RangeValues(18, 45);
+  int searchPreference = 2;
   int selectRelationShip = -1;
   int selectReligion = -1;
   List interestList = [];
@@ -587,9 +587,9 @@ class HomeProvider extends ChangeNotifier {
                                 context: context,
                               ).then((value) {
                                 Navigator.pop(context);
-                                filterRadius = 0;
-                                ageRangeValues = const RangeValues(16, 40);
-                                searchPreference = -1;
+                                filterRadius = 100;
+                                ageRangeValues = const RangeValues(18, 45);
+                                searchPreference = 2;
                                 selectRelationShip = -1;
                                 selectReligion = -1;
                                 interestList = [];

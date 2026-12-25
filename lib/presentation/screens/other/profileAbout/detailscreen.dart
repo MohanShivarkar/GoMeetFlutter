@@ -1066,21 +1066,26 @@ class _DetailScreenState extends State<DetailScreen> {
                             ),
                           ),
                           const SizBoxH(size: 0.03),
-                          detailProvider.detailModel.profileinfo!.height == null ? const SizedBox() : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                AppLocalizations.of(context)?.translate("Height") ?? "Height",
-                                style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 20),
-                              ),
-                              const SizBoxH(size: 0.01),
-                            Text(
-                                "${detailProvider.detailModel.profileinfo!.height} cm",
-                                style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 18),
-                              ),
-                              const SizBoxH(size: 0.03),
-                            ],
-                          ),
+                          if ((detailProvider.detailModel.profileinfo?.height ?? "")
+                              .toString()
+                              .trim()
+                              .isNotEmpty)
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  AppLocalizations.of(context)?.translate("Height") ?? "Height",
+                                  style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 20),
+                                ),
+                                const SizBoxH(size: 0.01),
+                                Text(
+                                  "${detailProvider.detailModel.profileinfo!.height.toString().trim()} cm",
+                                  style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 18),
+                                ),
+                                const SizBoxH(size: 0.03),
+                              ],
+                            ),
+                          const SizedBox(height: 110),
                         ],
                       ),
                     ),
