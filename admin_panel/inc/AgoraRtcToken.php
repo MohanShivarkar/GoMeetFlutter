@@ -111,9 +111,11 @@ function lc_agora_build_rtc_token(
         . lc_agora_pack_uint16(1) // 1 service (ServiceRtc)
         . $serviceRtc;
 
-    // Derive signing key per AccessToken2 spec
-    $signing = hash_hmac('sha256', lc_agora_pack_uint32($issueTs), $appCertificate, true);
-    $signing = hash_hmac('sha256', lc_agora_pack_uint32($salt), $signing, true);
+    // Derive signing key per official Agora AccessToken2 spec:
+    // Step 1: HMAC-SHA256(data = appCertificate, key = packUint32(issueTs))
+    // Step 2: HMAC-SHA256(data = step1,          key = packUint32(salt))
+    $signing = hash_hmac('sha256', $appCertificate, lc_agora_pack_uint32($issueTs), true);
+    $signing = hash_hmac('sha256', $signing, lc_agora_pack_uint32($salt), true);
     $signature = hash_hmac('sha256', $signingContent, $signing, true);
 
     $rawToken = lc_agora_pack_string($signature) . $signingContent;
