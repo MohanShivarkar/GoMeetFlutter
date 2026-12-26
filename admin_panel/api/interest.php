@@ -1,6 +1,7 @@
 <?php
-header('Cache-Control: public, max-age=300, stale-while-revalidate=600'); 
+ 
 require dirname( dirname(__FILE__) ).'/inc/Connection.php';
+header('Cache-Control: public, max-age=300, stale-while-revalidate=600');
 
 header('Content-type: text/json');
 $data = json_decode(file_get_contents('php://input'), true);
