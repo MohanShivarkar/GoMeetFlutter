@@ -140,6 +140,7 @@ class HomePageCubit extends Cubit<HomePageStates> {
     required String action,
     lat,
     long,
+    bool emitOnError = true,
   }) async {
     try {
       final data = {"uid": uid, "profile_id": proId, "action": action};
@@ -156,8 +157,16 @@ class HomePageCubit extends Cubit<HomePageStates> {
       }
       return result;
     } catch (e) {
-      emit(HomeErrorState(e.toString()));
-      rethrow;
+      if (emitOnError) {
+        emit(HomeErrorState(e.toString()));
+        rethrow;
+      }
+      return LikeActionResult(
+        success: false,
+        isMatch: false,
+        matchCreated: false,
+        message: 'Unable to save your action. Changes were restored.',
+      );
     }
   }
 

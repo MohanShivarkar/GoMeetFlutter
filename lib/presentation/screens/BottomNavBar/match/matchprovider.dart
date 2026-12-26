@@ -33,11 +33,19 @@ class MatchProvider extends ChangeNotifier {
     errorloader = true;
     notifyListeners();
     try {
-      final newMatches = await matchCubit.newMatchApi(context);
-      final favorites = await matchCubit.favouriteApi(context);
-      final passed = await matchCubit.passedApi(context);
-      final incomingLikes = await matchCubit.likeMeApi(context);
-      matchCubit.completeState(passed, incomingLikes, newMatches, favorites);
+      // Load all 4 relationship tabs in parallel instead of sequentially (3-4x faster).
+      final results = await Future.wait<dynamic>([
+        matchCubit.newMatchApi(context),
+        matchCubit.favouriteApi(context),
+        matchCubit.passedApi(context),
+        matchCubit.likeMeApi(context),
+      ]);
+      matchCubit.completeState(
+        results[2],
+        results[3],
+        results[0],
+        results[1],
+      );
     } catch (error) {
       matchCubit.errorState(error);
     } finally {

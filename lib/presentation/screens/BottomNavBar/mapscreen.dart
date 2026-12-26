@@ -49,35 +49,47 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
-    // fun();
     homeProvider = Provider.of<HomeProvider>(context, listen: false);
     if (!homeProvider.hasLocation) {
       return;
     }
-    homeProvider.loadDataFrorMap(context).then((value) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (homeProvider.mapModelLoaded &&
-          homeProvider.mapModel.profilelist?.isNotEmpty == true) {
-        fun();
-      }
-      setState(() {});
-    },);
-    print("++++++++++ return screen ++++++++++");
+      homeProvider.loadDataFrorMap(context).then((value) {
+        if (!mounted) return;
+        if (homeProvider.mapModelLoaded &&
+            homeProvider.mapModel.profilelist?.isNotEmpty == true) {
+          fun();
+        }
+        setState(() {});
+      });
+    });
   }
 
 
   fun(){
-    if (!homeProvider.mapModelLoaded ||
-        homeProvider.mapModel.profilelist?.isNotEmpty != true) {
-      return;
-    }
-    setState(() {
+    if (!homeProvider.mapModelLoaded) return;
+    final profiles = homeProvider.mapModel.profilelist ?? const [];
+    if (profiles.isEmpty) return;
+    final first = profiles.first;
+    final firstLat = double.tryParse((first.profileLat ?? '').toString());
+    final firstLng = double.tryParse((first.profileLongs ?? '').toString());
+    if (firstLat == null || firstLng == null) return;
     Future.delayed(
-      const Duration(seconds: 1),() {
-      if (!mounted) return;
-      updateMarker(context: context,profileuimage: "assets/icons/Pin.png",id: homeProvider.mapModel.profilelist![0].profileId,lat1: double.parse(homeProvider.mapModel.profilelist![0].profileLat.toString()),long1: double.parse(homeProvider.mapModel.profilelist![0].profileLongs.toString()),title: homeProvider.mapModel.profilelist![0].profileName,subTitle: homeProvider.mapModel.profilelist![0].profileBio);
-    },);
-    });
+      const Duration(seconds: 1),
+      () {
+        if (!mounted) return;
+        updateMarker(
+          context: context,
+          profileuimage: "assets/icons/Pin.png",
+          id: first.profileId ?? '0',
+          lat1: firstLat,
+          long1: firstLng,
+          title: first.profileName ?? '',
+          subTitle: first.profileBio ?? '',
+        );
+      },
+    );
   }
 
 
@@ -150,9 +162,18 @@ class _MapScreenState extends State<MapScreen> {
         ),
       );
     }
-    if (!homeProvider.isLoading && !homeProvider.mapModelLoaded) {
-      return const Scaffold(
+    if (homeProvider.isLoading) {
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: SafeArea(
+          child: Center(child: CircularProgressIndicator(color: AppColors.appColor)),
+        ),
+      );
+    }
+    if (!homeProvider.mapModelLoaded) {
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: const SafeArea(
           child: Center(
             child: Text(
               "Map profiles could not be loaded. Please try again.",
@@ -162,11 +183,18 @@ class _MapScreenState extends State<MapScreen> {
         ),
       );
     }
+    final mapProfiles = homeProvider.mapModel.profilelist ?? const [];
+    final safeRadius = homeProvider.radius.clamp(10.0, 500.0);
+    final firstLat = mapProfiles.isNotEmpty
+        ? double.tryParse((mapProfiles[0].profileLat ?? '').toString())
+        : null;
+    final firstLng = mapProfiles.isNotEmpty
+        ? double.tryParse((mapProfiles[0].profileLongs ?? '').toString())
+        : null;
+    final hasValidFirstCoords = firstLat != null && firstLng != null;
     return Scaffold(
       body: SafeArea(
-        child: homeProvider.isLoading
-            ? Center(child: CircularProgressIndicator(color: AppColors.appColor))
-            : Stack(
+        child: Stack(
                 children: [
 
                   ListView(
@@ -182,7 +210,7 @@ class _MapScreenState extends State<MapScreen> {
                     ],
                   ),
 
-                  homeProvider.mapModel.profilelist!.isEmpty ?
+                  !hasValidFirstCoords ?
                   GoogleMap(
                     zoomControlsEnabled: false,
                     mapType: MapType.normal,
@@ -190,6 +218,7 @@ class _MapScreenState extends State<MapScreen> {
                   )
                       :  GoogleMap(
                     onMapCreated: (GoogleMapController controller) {
+                      if (!mounted) return;
                       setState(() {
                         homeProvider.updateMapController(controller);
                       });
@@ -201,10 +230,7 @@ class _MapScreenState extends State<MapScreen> {
                     tiltGesturesEnabled: true,
                     zoomControlsEnabled: false,
                     initialCameraPosition: CameraPosition(
-                      target: LatLng(
-                        double.parse(homeProvider.mapModel.profilelist![0].profileLat.toString()),
-                        double.parse(homeProvider.mapModel.profilelist![0].profileLongs.toString()),
-                      ),
+                      target: LatLng(firstLat, firstLng),
                       zoom: 12,
                     ),
                     markers: _markers,
@@ -258,7 +284,7 @@ class _MapScreenState extends State<MapScreen> {
                                                     .bodySmall!
                                                     ),
                                                 TextSpan(
-                                                    text: homeProvider.radius.toStringAsFixed(2),style: Theme.of(context)
+                                                    text: safeRadius.toStringAsFixed(2),style: Theme.of(context)
                                                     .textTheme
                                                     .bodySmall!
                                                     ),
@@ -339,12 +365,12 @@ class _MapScreenState extends State<MapScreen> {
                                   : SliderTheme(
                                       data: SliderThemeData(overlayShape: SliderComponentShape.noOverlay),
                                       child: Slider(
-                                        value: homeProvider.radius,
+                                        value: safeRadius,
                                         max: 500,
                                         min: 10,
                                         activeColor: AppColors.appColor,
                                         inactiveColor: AppColors.greyLight,
-                                        label: homeProvider.radius.abs().toString(),
+                                        label: safeRadius.abs().toString(),
                                         onChanged: (double value) async {
                                           homeProvider.updateRadius(value);
                                         },
@@ -375,12 +401,18 @@ class _MapScreenState extends State<MapScreen> {
                                         double? redises = prefs.getDouble("rediuse");
 
 
-                                        homeProvider.mapData(
-                                            uid: homeProvider.userlocalData.userLogin!.id.toString(),
+                                        final currentUid = (homeProvider.uid ??
+                                                homeProvider.userlocalDataOrNull?.userLogin?.id ??
+                                                "")
+                                            .toString();
+                                        if (currentUid.isNotEmpty) {
+                                          await homeProvider.mapData(
+                                            uid: currentUid,
                                             lat: homeProvider.lat.toString(),
                                             long: homeProvider.long.toString(),
-                                            radius: redises.toString(),
-                                        );
+                                            radius: (redises ?? safeRadius).toString(),
+                                          );
+                                        }
 
                                         fun();
 
@@ -393,7 +425,7 @@ class _MapScreenState extends State<MapScreen> {
                     ],
                   ),
 
-                  homeProvider.mapModel.profilelist!.isEmpty ? const SizedBox() :   Positioned(
+                  mapProfiles.isEmpty ? const SizedBox() :   Positioned(
 
                     bottom: 0,
                     child: SizedBox(
@@ -402,20 +434,39 @@ class _MapScreenState extends State<MapScreen> {
                       child: Builder(builder: (context) {
                         return PageView.builder(
                           controller: homeProvider.pageController,
-                          itemCount: homeProvider.mapModel.profilelist!.length,
+                          itemCount: mapProfiles.length,
                           scrollDirection: Axis.horizontal,
                           onPageChanged: (index) {
-                            updateMarker(context: context,profileuimage: "assets/icons/Pin.png",id: homeProvider.mapModel.profilelist![index].profileId,lat1: double.parse(homeProvider.mapModel.profilelist![index].profileLat.toString()),long1: double.parse(homeProvider.mapModel.profilelist![index].profileLongs.toString()),title: homeProvider.mapModel.profilelist![index].profileName,subTitle: homeProvider.mapModel.profilelist![index].profileBio);
-                            Future.delayed(
-                              const Duration(milliseconds: 100),
-                                  () {
-                                    homeProvider.updatePosition(homeProvider.mapModel.profilelist![index].profileLat.toString(), homeProvider.mapModel.profilelist![index].profileLongs.toString());
-                                    setState(() {});
-                              },
-                            );
-
+                            final p = mapProfiles[index];
+                            final pLat = double.tryParse((p.profileLat ?? '').toString());
+                            final pLng = double.tryParse((p.profileLongs ?? '').toString());
+                            if (pLat != null && pLng != null) {
+                              updateMarker(
+                                context: context,
+                                profileuimage: "assets/icons/Pin.png",
+                                id: p.profileId ?? '$index',
+                                lat1: pLat,
+                                long1: pLng,
+                                title: p.profileName ?? '',
+                                subTitle: p.profileBio ?? '',
+                              );
+                              Future.delayed(
+                                const Duration(milliseconds: 100),
+                                () {
+                                  if (!mounted) return;
+                                  homeProvider.updatePosition(
+                                    pLat.toString(),
+                                    pLng.toString(),
+                                  );
+                                  setState(() {});
+                                },
+                              );
+                            }
                           },
                           itemBuilder: (context, index) {
+                            final profile = mapProfiles[index];
+                            final imgs = profile.profileImages ?? const [];
+                            final firstImg = imgs.isNotEmpty ? imgs.first.toString() : '';
 
                             return InkWell(
                               onTap: () {
@@ -424,13 +475,17 @@ class _MapScreenState extends State<MapScreen> {
                                 }else{
                                   ontapvarable = true;
                                 }
-                                var lat = Provider.of<OnBordingProvider>(context, listen: false).lat;
-                                var long = Provider.of<OnBordingProvider>(context, listen: false).long;
+                                var lat = Provider.of<OnBordingProvider>(context, listen: false).lat ?? homeProvider.lat;
+                                var long = Provider.of<OnBordingProvider>(context, listen: false).long ?? homeProvider.long;
+                                final viewerUid = (homeProvider.uid ??
+                                        homeProvider.userlocalDataOrNull?.userLogin?.id ??
+                                        "")
+                                    .toString();
 
                                 Provider.of<DetailProvider>(context, listen: false).updateIsMatch(true);
                                 Provider.of<DetailProvider>(context, listen: false).status = "1";
-                                Provider.of<DetailProvider>(context, listen: false).detailsApi(uid: homeProvider.userlocalData.userLogin!.id ?? "", lat: lat.toString(), long: long.toString(), profileId: homeProvider.mapModel.profilelist![index].profileId ?? '').then((value) {
-
+                                Provider.of<DetailProvider>(context, listen: false).detailsApi(uid: viewerUid, lat: lat.toString(), long: long.toString(), profileId: profile.profileId ?? '').then((value) {
+                                  if (!mounted) return;
                                   Navigator.pushNamed(
                                     context,
                                     DetailScreen.detailScreenRoute,
@@ -455,7 +510,17 @@ class _MapScreenState extends State<MapScreen> {
                                   children: [
                                     CircleAvatar(
                                       radius: 28,
-                                      backgroundImage: NetworkImage("${Config.baseUrl}${homeProvider.mapModel.profilelist![index].profileImages!.first}"),
+                                      backgroundColor: Theme.of(context).dividerColor.withOpacity(0.2),
+                                      backgroundImage: firstImg.isNotEmpty
+                                          ? ResizeImage(
+                                              NetworkImage("${Config.baseUrl}$firstImg"),
+                                              width: 160,
+                                            )
+                                          : null,
+                                      onBackgroundImageError: firstImg.isNotEmpty ? (_, __) {} : null,
+                                      child: firstImg.isEmpty
+                                          ? const Icon(Icons.person, color: Colors.grey)
+                                          : null,
                                     ),
                                     const SizedBox(width: 10),
 
@@ -465,11 +530,11 @@ class _MapScreenState extends State<MapScreen> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
 
-                                          Text("${homeProvider.mapModel.profilelist![index].profileName.toString()}, ${homeProvider.mapModel.profilelist![index].profileAge.toString()}", style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w800, overflow: TextOverflow.ellipsis,), maxLines: 1),
+                                          Text("${(profile.profileName ?? '').toString().trim()}, ${profile.profileAge ?? ''}", style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w800, overflow: TextOverflow.ellipsis,), maxLines: 1),
 
                                           const SizedBox(height: 2),
 
-                                          Text(homeProvider.mapModel.profilelist![index].profileBio.toString(), style: Theme.of(context).textTheme.bodySmall!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                          Text((profile.profileBio ?? '').toString(), style: Theme.of(context).textTheme.bodySmall!, maxLines: 1, overflow: TextOverflow.ellipsis),
 
                                         ],
                                       ),

@@ -7,6 +7,7 @@ import 'dart:ui';
 import 'package:carousel_slider/carousel_controller.dart';
 import 'package:dating/core/api.dart';
 import 'package:dating/core/config.dart';
+import 'package:dating/core/lookup_cache.dart';
 import 'package:dating/core/ui.dart';
 import 'package:dating/data/localdatabase.dart';
 import 'package:dating/data/models/mapmodel.dart';
@@ -38,16 +39,24 @@ import '../../../widgets/sizeboxx.dart';
 class HomeProvider extends ChangeNotifier {
 
   late GiftListApiModel giftListApiModel;
-  Future giftlistApi(context) async{
-    try{
-      var response = await _api.sendRequest.get("${Config.baseUrlApi}${Config.giftlistapi}",);
-      print("+++++:-- ${response.data}");
-      if(response.statusCode == 200){
-        giftListApiModel = GiftListApiModel.fromJson(response.data);
-        isLoading = true;
-        notifyListeners();
-      }
-    }catch(e){
+  Future giftlistApi(context, {bool forceRefresh = false}) async {
+    try {
+      giftListApiModel = await LookupCache.instance.getOrFetch<GiftListApiModel>(
+        'lookup:gifts',
+        () async {
+          final response = await _api.sendRequest.get(
+            "${Config.baseUrlApi}${Config.giftlistapi}",
+          );
+          if (response.statusCode == 200) {
+            return GiftListApiModel.fromJson(response.data);
+          }
+          throw StateError('Failed to load gifts');
+        },
+        forceRefresh: forceRefresh,
+      );
+      isLoading = true;
+      notifyListeners();
+    } catch (e) {
       Fluttertoast.showToast(msg: e.toString());
     }
   }
@@ -150,7 +159,9 @@ class HomeProvider extends ChangeNotifier {
   }
 
   updateMapController(value) {
-    mapController = value;
+    if (value is GoogleMapController) {
+      _mapController = value;
+    }
     notifyListeners();
   }
 
@@ -291,16 +302,18 @@ class HomeProvider extends ChangeNotifier {
   String location = "";
 
   late CameraPosition kGooglePlex;
-  late GoogleMapController mapController;
+  GoogleMapController? _mapController;
 
   updatePosition(String eventLatitude, String eventLongtitude) {
-    mapController.animateCamera(
+    final targetLat = double.tryParse(eventLatitude);
+    final targetLng = double.tryParse(eventLongtitude);
+    if (targetLat == null || targetLng == null || _mapController == null) {
+      return;
+    }
+    _mapController!.animateCamera(
       CameraUpdate.newCameraPosition(
         CameraPosition(
-          target: LatLng(
-            double.parse(eventLatitude),
-            double.parse(eventLongtitude),
-          ),
+          target: LatLng(targetLat, targetLng),
           zoom: 12,
         ),
       ),
@@ -338,10 +351,10 @@ class HomeProvider extends ChangeNotifier {
 
     double? redises = prefs.getDouble("rediuse");
     print("******${redises}");
-    radius = redises ??
-        double.tryParse(userlocalData.userLogin?.radiusSearch ?? "") ??
-        10;
-    print("++++++${radius}");
+    final rawRadius = redises ??
+        double.tryParse(userlocalDataOrNull?.userLogin?.radiusSearch ?? "") ??
+        50.0;
+    radius = rawRadius.clamp(10.0, 500.0);
 
 
     mapDataList.clear();
@@ -349,8 +362,16 @@ class HomeProvider extends ChangeNotifier {
     mapMarkers();
     notifyListeners();
 
+    final viewerUid = (uid ?? userlocalDataOrNull?.userLogin?.id ?? "").toString();
+    if (viewerUid.isEmpty) {
+      isLoading = false;
+      mapModelLoaded = false;
+      notifyListeners();
+      return;
+    }
+
     await mapData(
-        uid: userlocalData.userLogin!.id.toString(),
+        uid: viewerUid,
         lat: mapLat.toString(),
         long: mapLong.toString(),
         radius: radius.toString()

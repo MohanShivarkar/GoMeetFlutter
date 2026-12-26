@@ -193,7 +193,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         homeProvider.currentIndex >= profiles.length) {
       return;
     }
-    final profile = profiles[homeProvider.currentIndex];
+    final previousIndex = homeProvider.currentIndex;
+    final profile = profiles[previousIndex];
     final uid = (homeProvider.uid ?? '').toString();
     final profileId = profile.profileId ?? '';
     if (uid.isEmpty || profileId.isEmpty || uid == profileId) {
@@ -201,7 +202,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       return;
     }
 
+    // Snapshot for instant rollback if the server rejects or network fails.
+    final previousProfiles = List<Profilelist>.from(profiles);
+
     _isProfileActionInProgress = true;
+    // Optimistic UI: remove card immediately BEFORE server answers so swipe feels instant (0ms).
+    setState(() {
+      profiles.removeAt(previousIndex);
+      if (profiles.isEmpty) {
+        homeProvider.currentIndex = 0;
+      } else if (homeProvider.currentIndex >= profiles.length) {
+        homeProvider.currentIndex = profiles.length - 1;
+      }
+    });
+
     try {
       final result = await BlocProvider.of<HomePageCubit>(context, listen: false)
           .profileLikeDislikeApi(
@@ -210,21 +224,26 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         action: action,
         lat: homeProvider.lat,
         long: homeProvider.long,
+        emitOnError: false,
       );
       if (!mounted) {
         return;
       }
       if (!result.success) {
-        Fluttertoast.showToast(
-          msg: result.message.isEmpty ? 'Unable to save your action.' : result.message,
+        // Rollback optimistic removal on failure
+        setState(() {
+          state.homeData.profilelist!
+            ..clear()
+            ..addAll(previousProfiles);
+          homeProvider.currentIndex = previousIndex;
+        });
+        final msg = result.message.isEmpty
+            ? 'Unable to save your action. Profile restored.'
+            : result.message;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(msg)),
         );
         return;
-      }
-
-      if (action == 'UNLIKE') {
-        await homeProvider.cancleButton(state, context);
-      } else {
-        await homeProvider.likeButton(state, context);
       }
 
       if (result.matchCreated && action == 'LIKE') {
@@ -232,29 +251,36 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             Provider.of<LikeMatchProvider>(context, listen: false);
         likeMatchProvider.updateList([profile]);
         likeMatchProvider.updateIsHome(false);
-      }
-
-      try {
-        await BlocProvider.of<HomePageCubit>(context, listen: false).getHomeData(
-          uid: uid,
-          lat: homeProvider.lat?.toString() ?? '',
-          long: homeProvider.long?.toString() ?? '',
-          context: context,
-        );
-      } catch (_) {
-        // The cubit emits an error state while a successful action stays saved.
-      }
-      if (!mounted) {
-        return;
-      }
-      homeProvider.currentIndex = 0;
-      setState(() {});
-
-      if (result.matchCreated && action == 'LIKE') {
         await Navigator.pushNamed(context, LikeMatchScreen.likeMatchScreenRoute);
       }
+
+      // Only refetch deck from server when local queue is exhausted (avoids janky card jumps).
+      if (mounted && (state.homeData.profilelist?.isEmpty ?? true)) {
+        try {
+          await BlocProvider.of<HomePageCubit>(context, listen: false).getHomeData(
+            uid: uid,
+            lat: homeProvider.lat?.toString() ?? '',
+            long: homeProvider.long?.toString() ?? '',
+            context: context,
+          );
+          if (mounted) {
+            homeProvider.currentIndex = 0;
+            setState(() {});
+          }
+        } catch (_) {}
+      }
     } catch (_) {
-      // The cubit emits an error state, which the screen presents with retry.
+      if (mounted) {
+        setState(() {
+          state.homeData.profilelist!
+            ..clear()
+            ..addAll(previousProfiles);
+          homeProvider.currentIndex = previousIndex;
+        });
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Network error — action rolled back.')),
+        );
+      }
     } finally {
       _isProfileActionInProgress = false;
     }
@@ -307,7 +333,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   image: DecorationImage(
-                                      image: NetworkImage(avatarUrl),
+                                      image: ResizeImage(NetworkImage(avatarUrl), width: 140),
                                       fit: BoxFit.cover,
                                       onError: (_, __) {},
                                   ),
@@ -461,7 +487,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                       color: Theme.of(context).cardColor,
                                       image: nextPreviewImage != null
                                           ? DecorationImage(
-                                              image: NetworkImage(nextPreviewImage),
+                                              image: ResizeImage(NetworkImage(nextPreviewImage), width: 720),
                                               fit: BoxFit.cover,
                                               onError: (_, __) {},
                                             )

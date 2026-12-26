@@ -132,6 +132,7 @@ class MatchCubit extends Cubit<MatchStates> {
     required String uid,
     required String proId,
     required String action,
+    bool emitOnError = false,
   }) async {
     try {
       final data = {"uid": uid, "profile_id": proId, "action": action};
@@ -144,14 +145,66 @@ class MatchCubit extends Cubit<MatchStates> {
         Map<String, dynamic>.from(response.data as Map),
       );
     } catch (e) {
-      emit(MatchErrorState(e.toString()));
+      if (emitOnError) {
+        emit(MatchErrorState(e.toString()));
+      }
       return LikeActionResult(
         success: false,
         isMatch: false,
         matchCreated: false,
-        message: e.toString(),
+        message: 'Unable to save action. Restored previous list.',
       );
     }
+  }
+
+  /// Optimistically removes [profileId] from all match/explore lists immediately
+  /// and returns the previous [MatchCompleteState] snapshot so callers can roll back
+  /// cleanly if the server request fails.
+  MatchCompleteState? optimisticRemoveProfile(String profileId) {
+    final current = state;
+    if (current is! MatchCompleteState) return null;
+    final cleanId = profileId.trim();
+    if (cleanId.isEmpty) return null;
+
+    final nextLikeMe = LikeMeModel(
+      responseCode: current.likeMeModel.responseCode,
+      result: current.likeMeModel.result,
+      responseMsg: current.likeMeModel.responseMsg,
+      likemelist: current.likeMeModel.likemelist
+          ?.where((p) => (p.profileId ?? '').toString() != cleanId)
+          .toList(),
+    );
+    final nextPassed = PassedModel(
+      responseCode: current.passedModel.responseCode,
+      result: current.passedModel.result,
+      responseMsg: current.passedModel.responseMsg,
+      passedlist: current.passedModel.passedlist
+          ?.where((p) => (p.profileId ?? '').toString() != cleanId)
+          .toList(),
+    );
+    final nextFav = FavlistModel(
+      responseCode: current.favListModel.responseCode,
+      result: current.favListModel.result,
+      responseMsg: current.favListModel.responseMsg,
+      favlist: current.favListModel.favlist
+          ?.where((p) => (p.profileId ?? '').toString() != cleanId)
+          .toList(),
+    );
+    final nextNewMatch = NewMatchModel(
+      responseCode: current.newMatchModel.responseCode,
+      result: current.newMatchModel.result,
+      responseMsg: current.newMatchModel.responseMsg,
+      profilelist: current.newMatchModel.profilelist
+          ?.where((p) => (p.profileId ?? '').toString() != cleanId)
+          .toList(),
+    );
+
+    emit(MatchCompleteState(nextPassed, nextLikeMe, nextNewMatch, nextFav));
+    return current;
+  }
+
+  void restoreState(MatchCompleteState snapshot) {
+    emit(snapshot);
   }
 
   loadingState(){

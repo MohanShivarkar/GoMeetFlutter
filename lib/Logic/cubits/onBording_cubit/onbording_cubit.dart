@@ -4,6 +4,7 @@ import 'package:dating/Logic/cubits/onBording_cubit/onbording_state.dart';
 import 'package:dating/core/api.dart';
 import 'package:dating/core/api_result.dart';
 import 'package:dating/core/config.dart';
+import 'package:dating/core/lookup_cache.dart';
 import 'package:dating/data/localdatabase.dart';
 import 'package:dating/data/models/languagemodel.dart';
 import 'package:dating/data/models/religionmodel.dart';
@@ -109,68 +110,84 @@ class OnbordingCubit extends Cubit<OnbordingState> {
     }
   }
 
-  Future<RelationGoalModel> relationGoalListApi() async {
+  Future<RelationGoalModel> relationGoalListApi({bool forceRefresh = false}) async {
     try {
-      Response response = await _api.sendRequest
-          .get("${Config.baseUrlApi}${Config.relationGoalList}");
-
-      if (response.statusCode == 200) {
-        return RelationGoalModel.fromJson(response.data);
-      } else {
-        emit(ErrorState(response.statusMessage.toString()));
-        return RelationGoalModel.fromJson(response.data);
-      }
+      return await LookupCache.instance.getOrFetch<RelationGoalModel>(
+        'lookup:relation_goals',
+        () async {
+          final response = await _api.sendRequest
+              .get("${Config.baseUrlApi}${Config.relationGoalList}");
+          if (response.statusCode == 200) {
+            return RelationGoalModel.fromJson(response.data);
+          }
+          emit(ErrorState(response.statusMessage.toString()));
+          return RelationGoalModel.fromJson(response.data);
+        },
+        forceRefresh: forceRefresh,
+      );
     } catch (e) {
       emit(ErrorState(e.toString()));
       rethrow;
     }
   }
 
-  Future<InterestModel> getInterestApi() async {
+  Future<InterestModel> getInterestApi({bool forceRefresh = false}) async {
     try {
-      Response response = await _api.sendRequest
-          .get("${Config.baseUrlApi}${Config.getInterestList}");
-
-      if (response.statusCode == 200) {
-        return InterestModel.fromJson(response.data);
-      } else {
-        emit(ErrorState(response.statusMessage.toString()));
-        return InterestModel.fromJson(response.data);
-      }
+      return await LookupCache.instance.getOrFetch<InterestModel>(
+        'lookup:interests',
+        () async {
+          final response = await _api.sendRequest
+              .get("${Config.baseUrlApi}${Config.getInterestList}");
+          if (response.statusCode == 200) {
+            return InterestModel.fromJson(response.data);
+          }
+          emit(ErrorState(response.statusMessage.toString()));
+          return InterestModel.fromJson(response.data);
+        },
+        forceRefresh: forceRefresh,
+      );
     } catch (e) {
       emit(ErrorState(e.toString()));
       rethrow;
     }
   }
 
-  Future<LanguageModel> languagelistApi() async {
+  Future<LanguageModel> languagelistApi({bool forceRefresh = false}) async {
     try {
-      Response response = await _api.sendRequest
-          .get("${Config.baseUrlApi}${Config.languagelist}");
-
-      if (response.statusCode == 200) {
-        return LanguageModel.fromJson(response.data);
-      } else {
-        emit(ErrorState(response.statusMessage.toString()));
-        return LanguageModel.fromJson(response.data);
-      }
+      return await LookupCache.instance.getOrFetch<LanguageModel>(
+        'lookup:languages',
+        () async {
+          final response = await _api.sendRequest
+              .get("${Config.baseUrlApi}${Config.languagelist}");
+          if (response.statusCode == 200) {
+            return LanguageModel.fromJson(response.data);
+          }
+          emit(ErrorState(response.statusMessage.toString()));
+          return LanguageModel.fromJson(response.data);
+        },
+        forceRefresh: forceRefresh,
+      );
     } catch (e) {
       emit(ErrorState(e.toString()));
       rethrow;
     }
   }
 
-  Future<ReligionModel> religionApi() async {
+  Future<ReligionModel> religionApi({bool forceRefresh = false}) async {
     try {
-      Response response = await _api.sendRequest
-          .get("${Config.baseUrlApi}${Config.religionlist}");
-
-      if (response.statusCode == 200) {
-        return ReligionModel.fromJson(response.data);
-      } else {
-        emit(ErrorState(response.statusMessage.toString()));
-        return ReligionModel.fromJson(response.data);
-      }
+      return await LookupCache.instance.getOrFetch<ReligionModel>(
+        'lookup:religions',
+        () async {
+          final response = await _api.sendRequest
+              .get("${Config.baseUrlApi}${Config.religionlist}");
+          if (response.statusCode == 200) {
+            return ReligionModel.fromJson(response.data);
+          }
+          emit(ErrorState(response.statusMessage.toString()));
+          return ReligionModel.fromJson(response.data);
+        },
+        forceRefresh: forceRefresh,
+      );
     } catch (e) {
       emit(ErrorState(e.toString()));
       rethrow;

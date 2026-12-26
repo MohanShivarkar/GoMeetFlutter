@@ -231,7 +231,18 @@ class ProfileMatchCard extends StatelessWidget {
     return Image.network(
       photoUrl,
       fit: BoxFit.cover,
+      cacheWidth: wideLayout ? 720 : 480,
+      gaplessPlayback: true,
       errorBuilder: (_, __, ___) => fallback,
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (wasSynchronouslyLoaded) return child;
+        return AnimatedOpacity(
+          opacity: frame == null ? 0.0 : 1.0,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          child: child,
+        );
+      },
       loadingBuilder: (context, child, loadingProgress) {
         if (loadingProgress == null) return child;
         return fallback;

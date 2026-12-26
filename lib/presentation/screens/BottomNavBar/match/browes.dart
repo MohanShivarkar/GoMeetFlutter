@@ -59,26 +59,32 @@ class _BrowesPage extends State<BrowesPage> {
       return;
     }
 
+    final matchCubit = BlocProvider.of<MatchCubit>(context, listen: false);
+    // Optimistic UI: immediately remove profile card before server responds,
+    // saving snapshot for instant rollback on failure.
+    final snapshot = matchCubit.optimisticRemoveProfile(profileId);
+
     _actionInProgress = true;
     try {
-      final result = await BlocProvider.of<MatchCubit>(context, listen: false)
-          .profileLikeDislikeApi(
+      final result = await matchCubit.profileLikeDislikeApi(
         uid: uid,
         proId: profileId,
         action: action,
+        emitOnError: false,
       );
       if (!mounted) {
         return;
       }
       if (!result.success) {
-        if (result.message.isNotEmpty) {
-          Fluttertoast.showToast(msg: result.message);
+        if (snapshot != null) {
+          matchCubit.restoreState(snapshot);
         }
-        return;
-      }
-
-      await matchProvider.callAllApi(context);
-      if (!mounted) {
+        final msg = result.message.isNotEmpty
+            ? result.message
+            : 'Unable to save action. Restored.';
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
         return;
       }
 
@@ -88,6 +94,17 @@ class _BrowesPage extends State<BrowesPage> {
         likeMatchProvider.updateList([profile]);
         likeMatchProvider.updateIsHome(false);
         await Navigator.pushNamed(context, LikeMatchScreen.likeMatchScreenRoute);
+      }
+
+      if (mounted) {
+        await matchProvider.callAllApi(context);
+      }
+    } catch (_) {
+      if (mounted && snapshot != null) {
+        matchCubit.restoreState(snapshot);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Network error — action rolled back.')),
+        );
       }
     } finally {
       _actionInProgress = false;

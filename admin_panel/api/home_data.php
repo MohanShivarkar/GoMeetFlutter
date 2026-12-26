@@ -21,8 +21,8 @@ try {
 
     $lat = is_array($data) ? ($data['lats'] ?? null) : null;
     $long = is_array($data) ? ($data['longs'] ?? null) : null;
-    $profiles = lc_discovery_profiles($dating, $uid, $lat, $long, is_array($data) ? $data : array());
-    $matches = lc_relationship_profiles($dating, $uid, $lat, $long, 'mutual');
+    $profiles = lc_discovery_profiles($dating, $uid, $lat, $long, is_array($data) ? $data : array(), false, $viewer);
+    $matches = lc_relationship_profiles($dating, $uid, $lat, $long, 'mutual', $viewer);
     $metadata = lc_home_metadata($dating, $viewer, is_array($set) ? $set : array());
 
     echo json_encode(array_merge(array(

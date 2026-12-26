@@ -187,9 +187,9 @@ function lc_filter_values($value)
     return array_slice(array_values(array_unique($values)), 0, 5);
 }
 
-function lc_discovery_profiles($dating, $uid, $lat = null, $long = null, $filters = array(), $includeLocation = false)
+function lc_discovery_profiles($dating, $uid, $lat = null, $long = null, $filters = array(), $includeLocation = false, $viewerOverride = null)
 {
-    $viewer = lc_user($dating, $uid);
+    $viewer = is_array($viewerOverride) ? $viewerOverride : lc_user($dating, $uid);
     if (!$viewer || (int)$viewer['status'] !== 1) {
         throw new InvalidArgumentException('User is unavailable.');
     }
@@ -275,9 +275,9 @@ function lc_discovery_profiles($dating, $uid, $lat = null, $long = null, $filter
     return $result;
 }
 
-function lc_relationship_profiles($dating, $uid, $lat = null, $long = null, $relationship = 'mutual')
+function lc_relationship_profiles($dating, $uid, $lat = null, $long = null, $relationship = 'mutual', $viewerOverride = null)
 {
-    $viewer = lc_user($dating, $uid);
+    $viewer = is_array($viewerOverride) ? $viewerOverride : lc_user($dating, $uid);
     if (!$viewer || (int)$viewer['status'] !== 1) {
         throw new InvalidArgumentException('User is unavailable.');
     }

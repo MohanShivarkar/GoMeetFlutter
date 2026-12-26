@@ -4,9 +4,9 @@ import 'package:dating/presentation/firebase/chat_service.dart' show ChatService
 /// Pure-Dart call signaling & lifecycle helpers shared across BottomBar,
 /// ChattingPage, PickUpCall, AudioCallingScreen, PickUpAudioCall, and VideoCall.
 class CallSignalHelper {
-  /// Default UAT Testing Mode Agora App ID (used when `tbl_setting.agora_app_id`
-  /// hasn't been fetched yet). Commercial launch requires token issuance.
-  static const String defaultTestingAppId = '3b2d066ea4da4c84ad4492ea72780653';
+  /// Default LoveCloud Agora App ID (used when `tbl_setting.agora_app_id`
+  /// hasn't been fetched yet). Primary Certificate stays strictly server-side.
+  static const String defaultTestingAppId = 'dfbc153e47e34ecba358f528b5880ad7';
 
   static const int incomingCallMaxAgeSeconds = 45;
   static const int outgoingRingTimeoutSeconds = 45;

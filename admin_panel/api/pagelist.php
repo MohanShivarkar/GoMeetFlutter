@@ -3,6 +3,7 @@ require dirname(__DIR__) . '/inc/Connection.php';
 require_once dirname(__DIR__) . '/inc/UserSafety.php';
 
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: public, max-age=300, stale-while-revalidate=600');
 
 try {
     $rows = lc_rows(

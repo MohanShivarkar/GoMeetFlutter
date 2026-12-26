@@ -1,43 +1,47 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-require dirname( dirname(__FILE__) ).'/inc/Gomeet.php';
-require_once dirname( dirname(__FILE__) ).'/inc/SessionAuth.php';
+<?php
+require dirname(dirname(__FILE__)) . '/inc/Connection.php';
+require_once dirname(dirname(__FILE__)) . '/inc/DiscoveryMatch.php';
+require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
 header('Content-Type: application/json; charset=utf-8');
+
 $data = json_decode(file_get_contents('php://input'), true);
-if (!is_array($data)) { $data = array(); }
-$data['uid'] = (string)lc_require_authenticated_uid($dating, $data['uid'] ?? null);
-if($data['uid'] == '')
-{
- $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went Wrong!");    
+if (!is_array($data)) {
+    $data = array();
 }
-else
-{
- $uid = $data['uid'];
+$uid = lc_require_authenticated_uid($dating, $data['uid'] ?? null);
 
-$c = array();
-$pol = array();
-$sel = $dating->query("select * from gift_collect where receiver_id=".$uid."");
-while($row = $sel->fetch_assoc())
-{
-   
-   $udata = $dating->query("select name,other_pic from tbl_user where id=".$row['sender_id']."")->fetch_assoc();
-		$pol['gift_img'] = $row['gift_img'];
-		$pol['name'] = $udata['name'];
-		$im = explode('$;',$udata['other_pic']);
-	    $pol['img'] = $im[0];
-		$c[] = $pol;
-	
+// Single JOIN query (eliminates N+1 per-gift tbl_user lookups)
+$rows = lc_rows(
+    $dating,
+    'SELECT g.gift_img, COALESCE(u.name, \'\') AS sender_name, u.other_pic, u.profile_pic
+     FROM gift_collect g
+     LEFT JOIN tbl_user u ON u.id = g.sender_id
+     WHERE g.receiver_id = ?
+     ORDER BY g.id DESC',
+    'i',
+    array($uid)
+);
+
+$gifts = array();
+foreach ($rows as $row) {
+    $img = '';
+    if (!empty($row['other_pic'])) {
+        $parts = explode('$;', (string)$row['other_pic']);
+        $img = trim((string)($parts[0] ?? ''));
+    }
+    if ($img === '' && !empty($row['profile_pic'])) {
+        $img = trim((string)$row['profile_pic']);
+    }
+    $gifts[] = array(
+        'gift_img' => (string)($row['gift_img'] ?? ''),
+        'name' => (string)($row['sender_name'] ?? ''),
+        'img' => $img,
+    );
 }
 
-if(empty($c))
-{
-	$returnArr = array("giflist"=>$c,"ResponseCode"=>"200","Result"=>"false","ResponseMsg"=>"My Gift Not Founded!");
-}
-else 
-{
-$returnArr = array("giflist"=>$c,"ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"My Gift List Founded!");
-}
-
-}
-echo  json_encode($returnArr);
-?>
+echo json_encode(array(
+    'giflist' => $gifts,
+    'ResponseCode' => '200',
+    'Result' => empty($gifts) ? 'false' : 'true',
+    'ResponseMsg' => empty($gifts) ? 'My Gift Not Founded!' : 'My Gift List Founded!',
+));

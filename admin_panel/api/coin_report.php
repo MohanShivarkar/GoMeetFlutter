@@ -1,55 +1,39 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-require_once dirname( dirname(__FILE__) ).'/inc/SessionAuth.php';
+<?php
+require dirname(dirname(__FILE__)) . '/inc/Connection.php';
+require_once dirname(dirname(__FILE__)) . '/inc/DiscoveryMatch.php';
+require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
 
 header('Content-Type: application/json; charset=utf-8');
 $data = json_decode(file_get_contents('php://input'), true);
-if (!is_array($data)) { $data = array(); }
-$data['uid'] = (string)lc_require_authenticated_uid($dating, $data['uid'] ?? null);
-if($data['uid'] == '')
-{
-    
-    $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went Wrong!");
+if (!is_array($data)) {
+    $data = array();
 }
-else
-{
-    
-$uid =  strip_tags(mysqli_real_escape_string($dating,$data['uid']));
-$checkimei = mysqli_num_rows(mysqli_query($dating,"select * from tbl_user where  `id`=".$uid.""));
+$uid = lc_require_authenticated_uid($dating, $data['uid'] ?? null);
 
-if($checkimei != 0)
-    {
-		
-		
-       $sel = $dating->query("select message,status,amt from coin_report where uid=".$uid." order by id desc");
-$myarray = array();
-$l=0;
-$k=0;
-$p = array();
-while($row = $sel->fetch_assoc())
-{
-	if($row['status'] == 'Credit')
-	{
-	$l = $l + $row['amt'];	
-	}
-	else 
-	{
-		$k = $k + $row['amt'];
-	}
-	$p['message'] = $row['message'];
-	$p['status'] = $row['status'];
-	$p['amt'] = $row['amt'];
-	
-	$myarray[] = $p;
-}
-    $wallet = $dating->query("select coin from tbl_user where id=".$uid."")->fetch_assoc();
-    $returnArr = array("Coinitem"=>$myarray,"coin"=>$wallet['coin'],"coin_amt"=>$set['coin_amt'],"coin_limit"=>$set['coin_limit'],"ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Coin Report Get Successfully!");
-	}
-    else
-    {
-      $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Request To Update Own Device!!!!");  
-    }
-    
+// Single user lookup (eliminates redundant tbl_user existence + coin queries)
+$user = lc_row($dating, 'SELECT id, coin FROM tbl_user WHERE id = ? LIMIT 1', 'i', array($uid));
+if ($user === null) {
+    echo json_encode(array(
+        'ResponseCode' => '401',
+        'Result' => 'false',
+        'ResponseMsg' => 'Request To Update Own Device!!!!',
+    ));
+    exit();
 }
 
-echo json_encode($returnArr);
+$rows = lc_rows(
+    $dating,
+    'SELECT message, status, amt FROM coin_report WHERE uid = ? ORDER BY id DESC',
+    'i',
+    array($uid)
+);
+
+echo json_encode(array(
+    'Coinitem' => $rows,
+    'coin' => (string)($user['coin'] ?? '0'),
+    'coin_amt' => $set['coin_amt'],
+    'coin_limit' => $set['coin_limit'],
+    'ResponseCode' => '200',
+    'Result' => 'true',
+    'ResponseMsg' => 'Coin Report Get Successfully!',
+));
