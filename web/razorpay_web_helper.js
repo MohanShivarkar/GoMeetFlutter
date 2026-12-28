@@ -1,31 +1,41 @@
 // LoveCloud Razorpay Checkout.js Web Bridge
 // Supports Desktop Chrome/Edge, Android Chrome, iOS Safari, and Installed PWA
-// with responsive viewport framing aligned to the LoveCloud PWA shell.
+// with responsive viewport framing strictly while checkout is open.
 (function () {
   var CHECKOUT_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
+  var ACTIVE_CLASS = 'lc-rzp-active';
   var loadPromise = null;
   var frameObserver = null;
+  var isCheckoutOpen = false;
 
   function applyResponsiveFrameStyles() {
     var containers = document.querySelectorAll('.razorpay-container');
     if (!containers || !containers.length) return;
     var isMobile = window.innerWidth <= 520;
+
     containers.forEach(function (container) {
-      container.style.setProperty('display', 'flex', 'important');
-      container.style.setProperty('align-items', 'center', 'important');
-      container.style.setProperty('justify-content', 'center', 'important');
-      container.style.setProperty('padding', isMobile ? '0px' : '16px', 'important');
-      container.style.setProperty('box-sizing', 'border-box', 'important');
-      container.style.setProperty('background', 'rgba(9, 11, 16, 0.72)', 'important');
+      if (!isCheckoutOpen) {
+        container.classList.remove(ACTIVE_CLASS);
+        return;
+      }
+
+      // Only activate responsive flex container if Razorpay has un-hidden it
+      var inlineDisplay = (container.style && container.style.display || '').trim().toLowerCase();
+      if (inlineDisplay === 'none') {
+        container.classList.remove(ACTIVE_CLASS);
+        return;
+      }
+
+      if (!container.classList.contains(ACTIVE_CLASS)) {
+        container.classList.add(ACTIVE_CLASS);
+      }
 
       var iframe = container.querySelector('iframe.razorpay-checkout-frame, iframe');
       if (iframe) {
-        iframe.style.setProperty('position', 'relative', 'important');
-        iframe.style.setProperty('top', 'auto', 'important');
-        iframe.style.setProperty('left', 'auto', 'important');
         if (isMobile) {
           iframe.style.setProperty('width', '100vw', 'important');
           iframe.style.setProperty('max-width', '100vw', 'important');
+          iframe.style.setProperty('min-height', '100dvh', 'important');
           iframe.style.setProperty('height', '100dvh', 'important');
           iframe.style.setProperty('max-height', '100dvh', 'important');
           iframe.style.setProperty('border-radius', '0px', 'important');
@@ -33,6 +43,7 @@
         } else {
           iframe.style.setProperty('width', '440px', 'important');
           iframe.style.setProperty('max-width', 'calc(100vw - 32px)', 'important');
+          iframe.style.setProperty('min-height', '0px', 'important');
           iframe.style.setProperty('height', 'min(90vh, 720px)', 'important');
           iframe.style.setProperty('max-height', 'calc(100dvh - 32px)', 'important');
           iframe.style.setProperty('border-radius', '20px', 'important');
@@ -42,23 +53,37 @@
     });
   }
 
+  function clearResponsiveFrameStyles() {
+    isCheckoutOpen = false;
+    var containers = document.querySelectorAll('.razorpay-container');
+    if (containers && containers.length) {
+      containers.forEach(function (container) {
+        container.classList.remove(ACTIVE_CLASS);
+      });
+    }
+  }
+
   function startFrameObserver() {
+    isCheckoutOpen = true;
     applyResponsiveFrameStyles();
     if (!frameObserver && typeof MutationObserver !== 'undefined') {
       frameObserver = new MutationObserver(function () {
-        applyResponsiveFrameStyles();
+        if (isCheckoutOpen) {
+          applyResponsiveFrameStyles();
+        }
       });
       frameObserver.observe(document.body, {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['style', 'class'],
+        attributeFilter: ['style'],
       });
     }
     window.addEventListener('resize', applyResponsiveFrameStyles);
   }
 
   function stopFrameObserver() {
+    clearResponsiveFrameStyles();
     if (frameObserver) {
       frameObserver.disconnect();
       frameObserver = null;
@@ -194,8 +219,9 @@
           });
           startFrameObserver();
           rzp.open();
-          setTimeout(applyResponsiveFrameStyles, 50);
+          setTimeout(applyResponsiveFrameStyles, 60);
           setTimeout(applyResponsiveFrameStyles, 250);
+          setTimeout(applyResponsiveFrameStyles, 600);
         })
         .catch(function (err) {
           stopFrameObserver();
