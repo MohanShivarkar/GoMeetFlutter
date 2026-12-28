@@ -97,7 +97,7 @@ class _NotificationPageState extends State<NotificationPage> {
                     itemCount: items.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
-                      final item = items[items.length - 1 - index];
+                      final item = items[index];
                       final dateStr =
                           (item.datetime ?? '').toString().split(" ").first;
                       return Container(

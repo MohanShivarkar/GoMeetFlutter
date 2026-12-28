@@ -666,7 +666,7 @@ class _DetailScreenState extends State<DetailScreen> {
                                                                 Row(
                                                                   crossAxisAlignment: CrossAxisAlignment.start,
                                                                   children: [
-                                                                    Icon(Icons.visibility_off_outlined, color: AppColors.appColor, size: 20),
+                                                                    Icon(Icons.block, color: AppColors.appColor, size: 20),
                                                                     const SizedBox(width: 10),
                                                                     Expanded(child: Text(AppLocalizations.of(dialogCtx)?.translate("They will not be able to find your profile and send you messages.") ?? "They will not be able to find your profile and send you messages.", style: Theme.of(dialogCtx).textTheme.bodySmall)),
                                                                   ],
@@ -684,7 +684,7 @@ class _DetailScreenState extends State<DetailScreen> {
                                                                 Row(
                                                                   crossAxisAlignment: CrossAxisAlignment.start,
                                                                   children: [
-                                                                    Icon(Icons.settings_outlined, color: AppColors.appColor, size: 20),
+                                                                    Icon(Icons.settings, color: AppColors.appColor, size: 20),
                                                                     const SizedBox(width: 10),
                                                                     Expanded(child: Text(AppLocalizations.of(dialogCtx)?.translate("You can unblock them anytime in Settings.") ?? "You can unblock them anytime in Settings.", style: Theme.of(dialogCtx).textTheme.bodySmall)),
                                                                   ],
@@ -884,7 +884,7 @@ class _DetailScreenState extends State<DetailScreen> {
                                                                   child: Row(
                                                                     children: [
                                                                       Icon(
-                                                                        isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
+                                                                        isSelected ? Icons.check_circle : Icons.radio_button_unchecked,
                                                                         color: isSelected ? AppColors.appColor : Colors.grey,
                                                                         size: 20,
                                                                       ),
