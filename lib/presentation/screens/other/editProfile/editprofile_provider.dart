@@ -195,7 +195,7 @@ class EditProfileProvider extends ChangeNotifier {
   otpBottomSheet(context) {
     return showModalBottomSheet(
         context: context,
-        isDismissible: false,
+        isDismissible: true,
         isScrollControlled: true,
         builder: (BuildContext context) {
           return Padding(
@@ -214,7 +214,19 @@ class EditProfileProvider extends ChangeNotifier {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(AppLocalizations.of(context)?.translate("Awesome") ?? "Awesome", style: Theme.of(context).textTheme.headlineSmall),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(AppLocalizations.of(context)?.translate("Awesome") ?? "Awesome", style: Theme.of(context).textTheme.headlineSmall),
+                        IconButton(
+                          tooltip: 'Close',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 5),
                     Text(
                       "We have sent the OTP to +$ccode ${mobileNumber.text}",

@@ -799,6 +799,13 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
                 ),
               ),
+              IconButton(
+                tooltip: 'Close',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                onPressed: () => Navigator.pop(dialogCtx),
+              ),
             ],
           ),
           content: Column(
@@ -1263,7 +1270,7 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                                   onTap: () {
                                     Navigator.pop(context);
                                     showDialog<String>(
-                                      barrierDismissible: false,
+                                      barrierDismissible: true,
                                       context: context,
                                       builder: (BuildContext context) => AlertDialog(
                                         elevation: 0,
@@ -1274,6 +1281,16 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                                         ),
                                         title: Column(
                                           children: [
+                                            Align(
+                                              alignment: Alignment.topRight,
+                                              child: IconButton(
+                                                tooltip: 'Close',
+                                                padding: EdgeInsets.zero,
+                                                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                                icon: const Icon(Icons.close_rounded),
+                                                onPressed: () => Navigator.pop(context),
+                                              ),
+                                            ),
                                             SizedBox(
                                               height: 200,
                                               width: 200,
@@ -1390,7 +1407,7 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                                   onTap: () {
                                     Navigator.pop(context);
                                     showDialog<String>(
-                                      barrierDismissible: false,
+                                      barrierDismissible: true,
                                       context: context,
                                       builder: (BuildContext context) => StatefulBuilder(builder: (context, setState) {
                                         return SingleChildScrollView(
@@ -1406,8 +1423,20 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                                               children: [
                                                 Row(
                                                   children: [
-                                                    Center(child: Text(AppLocalizations.of(context)?.translate("Reporting") ?? "Reporting",style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 22))),
-                                                    Center(child: Text(' ${widget.resiverUseremail}',style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 22))),
+                                                    Expanded(
+                                                      child: Text(
+                                                        '${AppLocalizations.of(context)?.translate("Reporting") ?? "Reporting"} ${widget.resiverUseremail}',
+                                                        style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 21),
+                                                        overflow: TextOverflow.ellipsis,
+                                                      ),
+                                                    ),
+                                                    IconButton(
+                                                      tooltip: 'Close',
+                                                      padding: EdgeInsets.zero,
+                                                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                                      icon: const Icon(Icons.close_rounded),
+                                                      onPressed: () => Navigator.pop(context),
+                                                    ),
                                                   ],
                                                 ),
                                                 const SizedBox(height: 12,),
@@ -1448,6 +1477,20 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                                                 const SizedBox(height: 30,),
                                                 Row(
                                                   children: [
+                                                    Expanded(
+                                                      child: OutlinedButton(
+                                                        onPressed: () => Navigator.pop(context),
+                                                        style: ButtonStyle(
+                                                          side: MaterialStatePropertyAll(BorderSide(color: AppColors.appColor)),
+                                                          shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),
+                                                        ),
+                                                        child: Text(
+                                                          AppLocalizations.of(context)?.translate("Cancel") ?? "Cancel",
+                                                          style: TextStyle(color: AppColors.appColor),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 8),
                                                     Expanded(
                                                       child: ElevatedButton(
                                                         onPressed: () async {

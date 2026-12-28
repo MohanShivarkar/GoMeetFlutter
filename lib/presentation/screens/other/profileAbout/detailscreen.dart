@@ -599,7 +599,7 @@ class _DetailScreenState extends State<DetailScreen> {
                                           onTap: () {
                                             Navigator.pop(context);
                                             showDialog<String>(
-                                              barrierDismissible: false,
+                                              barrierDismissible: true,
                                               context: context,
                                               builder: (BuildContext context) => AlertDialog(
                                                 elevation: 0,
@@ -610,6 +610,16 @@ class _DetailScreenState extends State<DetailScreen> {
                                                 ),
                                                 title: Column(
                                                   children: [
+                                                    Align(
+                                                      alignment: Alignment.topRight,
+                                                      child: IconButton(
+                                                        tooltip: 'Close',
+                                                        padding: EdgeInsets.zero,
+                                                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                                        icon: const Icon(Icons.close_rounded),
+                                                        onPressed: () => Navigator.pop(context),
+                                                      ),
+                                                    ),
                                                     SizedBox(
                                                         height: 200,
                                                         width: 200,
@@ -717,7 +727,7 @@ class _DetailScreenState extends State<DetailScreen> {
                                           onTap: () {
                                             Navigator.pop(context);
                                             showDialog<String>(
-                                              barrierDismissible: false,
+                                              barrierDismissible: true,
                                               context: context,
                                               builder: (BuildContext context) => StatefulBuilder(builder: (context, setState) {
                                                 return SingleChildScrollView(
@@ -731,7 +741,24 @@ class _DetailScreenState extends State<DetailScreen> {
                                                     title: Column(
                                                       crossAxisAlignment: CrossAxisAlignment.start,
                                                       children: [
-                                                        Center(child: Text('Reporting ${detailProvider.detailModel.profileinfo!.profileName}',style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 22))),
+                                                        Row(
+                                                          children: [
+                                                            Expanded(
+                                                              child: Text(
+                                                                'Reporting ${detailProvider.detailModel.profileinfo!.profileName}',
+                                                                style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 21),
+                                                                overflow: TextOverflow.ellipsis,
+                                                              ),
+                                                            ),
+                                                            IconButton(
+                                                              tooltip: 'Close',
+                                                              padding: EdgeInsets.zero,
+                                                              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                                              icon: const Icon(Icons.close_rounded),
+                                                              onPressed: () => Navigator.pop(context),
+                                                            ),
+                                                          ],
+                                                        ),
                                                         const SizedBox(height: 12,),
                                                         Text('Please tell us why you are reporting ${detailProvider.detailModel.profileinfo!.profileName}. Don`t worry we won`t tell them.',style: Theme.of(context).textTheme.bodySmall!,textAlign: TextAlign.center,),
                                                         const SizedBox(height: 10,),
@@ -770,6 +797,20 @@ class _DetailScreenState extends State<DetailScreen> {
                                                         const SizedBox(height: 30,),
                                                         Row(
                                                           children: [
+                                                            Expanded(
+                                                              child: OutlinedButton(
+                                                                onPressed: () => Navigator.pop(context),
+                                                                style: ButtonStyle(
+                                                                  side: MaterialStatePropertyAll(BorderSide(color: AppColors.appColor)),
+                                                                  shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),
+                                                                ),
+                                                                child: Text(
+                                                                  AppLocalizations.of(context)?.translate("Cancel") ?? "Cancel",
+                                                                  style: TextStyle(color: AppColors.appColor),
+                                                                ),
+                                                              ),
+                                                            ),
+                                                            const SizedBox(width: 8),
                                                             Expanded(
                                                               child: ElevatedButton(
                                                                 onPressed: () async {

@@ -462,7 +462,7 @@ class HomeProvider extends ChangeNotifier {
 
   Future alertMessage(context) {
     return showDialog(
-      barrierDismissible: false,
+      barrierDismissible: true,
       context: context, builder: (context) {
       return Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 12),
@@ -481,6 +481,16 @@ class HomeProvider extends ChangeNotifier {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Align(
+                  alignment: Alignment.topRight,
+                  child: IconButton(
+                    tooltip: 'Close',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ),
 
                 SvgPicture.asset("assets/Image/seemore.svg"),
 
@@ -519,6 +529,14 @@ class HomeProvider extends ChangeNotifier {
                       "Continue", onTap: () {
                   BlocProvider.of<HomePageCubit>(context, listen: false).delUnlikeApi(context);
                 },
+                ),
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(
+                    AppLocalizations.of(context)?.translate("Cancel") ?? "Close",
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
                 ),
 
               ],
