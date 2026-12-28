@@ -158,11 +158,6 @@ class AuthCubit extends Cubit<AuthStates> {
       await prefs.setDouble("rediuse", 0);
     } catch (_) {}
 
-    homeProvider.clearSession();
-    profileProvider.clearSession();
-    chattingProvider.clearSession();
-    onboardingProvider.passwordLogin.clear();
-
     emit(AuthLogOut());
     if (context.mounted) {
       Navigator.pushNamedAndRemoveUntil(
@@ -171,6 +166,12 @@ class AuthCubit extends Cubit<AuthStates> {
         (route) => false,
       );
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      homeProvider.clearSession();
+      profileProvider.clearSession();
+      chattingProvider.clearSession();
+      onboardingProvider.passwordLogin.clear();
+    });
   }
 
   String generateNonce([int length = 32]) {

@@ -104,8 +104,10 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
 
     chattingProvider.getblockklisttApi(context);
     chattingProvider.isMeassageAvalable(widget.resiverUserId.toString());
-    Provider.of<PremiumProvider>(context, listen: false)
-        .planDataApi(context, widget.resiverUserId.toString());
+    if (myUid.isNotEmpty) {
+      Provider.of<PremiumProvider>(context, listen: false)
+          .planDataApi(context, myUid);
+    }
 
     _focusNode = FocusNode();
     final fontSize = 24 * (isApple ? 1.2 : 1.0);
@@ -1333,11 +1335,24 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                                                 Expanded(
                                                   child: ElevatedButton(
                                                     onPressed: () {
-                                                      // Navigator.pop(context);
-                                                      detailProvider.profileblockApi(context: context, profileblock: widget.resiverUserId).then((blocked) {
-                                                                if (!blocked || !context.mounted) return;
-                                                                Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (context) => const BottomBar()), (route) => false);
-                                                      },);
+                                                      Navigator.pop(context);
+                                                      detailProvider.profileblockApi(context: this.context, profileblock: widget.resiverUserId).then((blocked) async {
+                                                        if (!blocked || !mounted) return;
+                                                        await chattingProvider.getblockklisttApi(this.context);
+                                                        if (!mounted) return;
+                                                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                                                          if (!mounted) return;
+                                                          final nav = Navigator.of(this.context);
+                                                          if (nav.canPop()) {
+                                                            nav.popUntil((route) => route.isFirst);
+                                                          } else {
+                                                            nav.pushAndRemoveUntil(
+                                                              MaterialPageRoute(builder: (_) => const BottomBar()),
+                                                              (route) => false,
+                                                            );
+                                                          }
+                                                        });
+                                                      });
                                                     },
                                                     style: ButtonStyle(elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),backgroundColor: MaterialStatePropertyAll(AppColors.appColor)),
                                                     child:  Text(AppLocalizations.of(context)?.translate("Yes, Block") ?? "Yes, Block",style: TextStyle(color: Colors.white)),
@@ -1436,10 +1451,22 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                                                     Expanded(
                                                       child: ElevatedButton(
                                                         onPressed: () async {
-                                                                  final reported = await detailProvider.profilereportApi(context: context, reportid: widget.resiverUserId, comment: rejectmsg, navigateHome: false);
-                                                                  if (!reported || !context.mounted) return;
-                                                                  Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (context) => const BottomBar()), (route) => false);
-                                                                },
+                                                          Navigator.pop(context);
+                                                          final reported = await detailProvider.profilereportApi(context: this.context, reportid: widget.resiverUserId, comment: rejectmsg, navigateHome: false);
+                                                          if (!reported || !mounted) return;
+                                                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                                                            if (!mounted) return;
+                                                            final nav = Navigator.of(this.context);
+                                                            if (nav.canPop()) {
+                                                              nav.popUntil((route) => route.isFirst);
+                                                            } else {
+                                                              nav.pushAndRemoveUntil(
+                                                                MaterialPageRoute(builder: (_) => const BottomBar()),
+                                                                (route) => false,
+                                                              );
+                                                            }
+                                                          });
+                                                        },
                                                         style: ButtonStyle(elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),backgroundColor: MaterialStatePropertyAll(AppColors.appColor)),
                                                         child: Text(AppLocalizations.of(context)?.translate("Continue") ?? "Continue",style: TextStyle(color: Colors.white)),
                                                       ),

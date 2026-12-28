@@ -1,12 +1,14 @@
 // import 'dart:nativewrappers/_internal/vm/lib/typed_data_patch.dart';
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dating/core/config.dart';
 // import 'package:dating/core/ui.dart';
 import 'package:dating/presentation/screens/BottomNavBar/homeProvider/homeprovier.dart';
 import 'package:dating/presentation/screens/splash_bording/onBordingProvider/onbording_provider.dart';
 import 'package:dating/presentation/widgets/main_button.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/svg.dart';
@@ -36,6 +38,7 @@ class MapScreen extends StatefulWidget {
 
 class _MapScreenState extends State<MapScreen> {
   late HomeProvider homeProvider;
+  int _selectedProfileIndex = 0;
 
   @override
   void dispose() {
@@ -68,7 +71,7 @@ class _MapScreenState extends State<MapScreen> {
 
 
   fun(){
-    if (!homeProvider.mapModelLoaded) return;
+    if (kIsWeb || !homeProvider.mapModelLoaded) return;
     final profiles = homeProvider.mapModel.profilelist ?? const [];
     if (profiles.isEmpty) return;
     final first = profiles.first;
@@ -121,6 +124,204 @@ class _MapScreenState extends State<MapScreen> {
     setState(() {});
   }
 
+
+  Widget _buildWebNearbyMap(
+    BuildContext context,
+    List<dynamic> mapProfiles,
+    double safeRadius,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? const Color(0xFF11131D) : const Color(0xFFF3F5FA);
+    final gridColor = isDark
+        ? Colors.white.withOpacity(0.05)
+        : Colors.black.withOpacity(0.05);
+    final ringColor = AppColors.appColor.withOpacity(isDark ? 0.24 : 0.18);
+    final myLat = homeProvider.lat ?? 0.0;
+    final myLng = homeProvider.long ?? 0.0;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final h = constraints.maxHeight;
+        final centerX = w / 2;
+        final centerY = (h / 2) + 12;
+        final maxOrbit = (math.min(w, h) * 0.34).clamp(72.0, 155.0);
+
+        final pinWidgets = <Widget>[];
+        for (int i = 0; i < mapProfiles.length; i++) {
+          final p = mapProfiles[i];
+          final pLat = double.tryParse((p.profileLat ?? '').toString());
+          final pLng = double.tryParse((p.profileLongs ?? '').toString());
+          double angle;
+          double distRatio;
+          if (pLat != null &&
+              pLng != null &&
+              (pLat != myLat || pLng != myLng)) {
+            final dLat = pLat - myLat;
+            final dLng = pLng - myLng;
+            angle = math.atan2(-dLat, dLng);
+            // Approx km distance (1 deg ~ 111 km)
+            final approxKm = math.sqrt(dLat * dLat + dLng * dLng) * 111.0;
+            distRatio = (approxKm / safeRadius).clamp(0.28, 0.96);
+          } else {
+            angle = (2 * math.pi * i) / math.max(mapProfiles.length, 1) - (math.pi / 4);
+            distRatio = 0.45 + ((i % 3) * 0.18);
+          }
+          // Slight angular nudge so closely-located users don't stack on top of each other
+          final spreadAngle = angle + (i * 0.14);
+          final px = (centerX + math.cos(spreadAngle) * maxOrbit * distRatio)
+              .clamp(34.0, w - 34.0);
+          final py = (centerY + math.sin(spreadAngle) * maxOrbit * distRatio)
+              .clamp(125.0, h - 145.0);
+
+          final imgs = (p.profileImages as List?) ?? const [];
+          final firstImg = imgs.isNotEmpty ? imgs.first.toString() : '';
+          final isSelected = i == _selectedProfileIndex;
+          final avatarSize = isSelected ? 48.0 : 38.0;
+
+          pinWidgets.add(
+            Positioned(
+              left: px - (avatarSize / 2) - 4,
+              top: py - (avatarSize / 2) - 4,
+              child: GestureDetector(
+                onTap: () {
+                  setState(() => _selectedProfileIndex = i);
+                  if (homeProvider.pageController.hasClients) {
+                    homeProvider.pageController.animateToPage(
+                      i,
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                    );
+                  }
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: const EdgeInsets.all(2.5),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isSelected
+                            ? AppColors.appColor
+                            : Theme.of(context).cardColor,
+                        boxShadow: [
+                          BoxShadow(
+                            color: (isSelected
+                                    ? AppColors.appColor
+                                    : Colors.black)
+                                .withOpacity(isSelected ? 0.45 : 0.22),
+                            blurRadius: isSelected ? 12 : 6,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: CircleAvatar(
+                        radius: avatarSize / 2,
+                        backgroundColor: Colors.grey.shade300,
+                        backgroundImage: firstImg.isNotEmpty
+                            ? ResizeImage(
+                                NetworkImage("${Config.baseUrl}$firstImg"),
+                                width: 120,
+                              )
+                            : null,
+                        onBackgroundImageError:
+                            firstImg.isNotEmpty ? (_, __) {} : null,
+                        child: firstImg.isEmpty
+                            ? Icon(Icons.person,
+                                size: avatarSize * 0.5, color: Colors.grey)
+                            : null,
+                      ),
+                    ),
+                    if (isSelected)
+                      Container(
+                        margin: const EdgeInsets.only(top: 3),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.appColor,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          (p.profileName ?? '').toString().split(' ').first,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        return Container(
+          color: bgColor,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _NearbyRadarPainter(
+                    center: Offset(centerX, centerY),
+                    maxRadius: maxOrbit,
+                    gridColor: gridColor,
+                    ringColor: ringColor,
+                  ),
+                ),
+              ),
+              // Center "You" pin
+              Positioned(
+                left: centerX - 18,
+                top: centerY - 18,
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.appColor.withOpacity(0.18),
+                    border: Border.all(color: AppColors.appColor, width: 2),
+                  ),
+                  child: Center(
+                    child: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.appColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              ...pinWidgets,
+              if (mapProfiles.isEmpty)
+                Positioned(
+                  left: 24,
+                  right: 24,
+                  bottom: 110,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).cardColor,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      "No profiles found within ${safeRadius.toStringAsFixed(0)} km. Tap Edit above to expand your radius.",
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -197,44 +398,50 @@ class _MapScreenState extends State<MapScreen> {
         child: Stack(
                 children: [
 
-                  ListView(
-                    children: [
-                      for (int a = 0; a < homeProvider.mapDataList.length; a++)
-                        Transform.translate(
-                          offset: Offset(-MediaQuery.of(context).size.width * 2, -MediaQuery.of(context).size.height * 2),
-                          child: RepaintBoundary(
-                            key  : homeProvider.mapDataList[a]["gkey"],
-                            child: homeProvider.mapDataList[a]["widget"],
-                          ),
-                        )
-                    ],
-                  ),
-
-                  !hasValidFirstCoords ?
-                  GoogleMap(
-                    zoomControlsEnabled: false,
-                    mapType: MapType.normal,
-                    initialCameraPosition: homeProvider.kGooglePlex,
-                  )
-                      :  GoogleMap(
-                    onMapCreated: (GoogleMapController controller) {
-                      if (!mounted) return;
-                      setState(() {
-                        homeProvider.updateMapController(controller);
-                      });
-                    },
-                    mapType: MapType.normal,
-                    padding: const EdgeInsets.only(top: 110),
-                    myLocationEnabled: true,
-                    zoomGesturesEnabled: true,
-                    tiltGesturesEnabled: true,
-                    zoomControlsEnabled: false,
-                    initialCameraPosition: CameraPosition(
-                      target: LatLng(firstLat, firstLng),
-                      zoom: 12,
+                  if (kIsWeb)
+                    Positioned.fill(
+                      child: _buildWebNearbyMap(context, mapProfiles, safeRadius),
+                    )
+                  else ...[
+                    ListView(
+                      children: [
+                        for (int a = 0; a < homeProvider.mapDataList.length; a++)
+                          Transform.translate(
+                            offset: Offset(-MediaQuery.of(context).size.width * 2, -MediaQuery.of(context).size.height * 2),
+                            child: RepaintBoundary(
+                              key  : homeProvider.mapDataList[a]["gkey"],
+                              child: homeProvider.mapDataList[a]["widget"],
+                            ),
+                          )
+                      ],
                     ),
-                    markers: _markers,
-                  ),
+
+                    !hasValidFirstCoords ?
+                    GoogleMap(
+                      zoomControlsEnabled: false,
+                      mapType: MapType.normal,
+                      initialCameraPosition: homeProvider.kGooglePlex,
+                    )
+                        :  GoogleMap(
+                      onMapCreated: (GoogleMapController controller) {
+                        if (!mounted) return;
+                        setState(() {
+                          homeProvider.updateMapController(controller);
+                        });
+                      },
+                      mapType: MapType.normal,
+                      padding: const EdgeInsets.only(top: 110),
+                      myLocationEnabled: true,
+                      zoomGesturesEnabled: true,
+                      tiltGesturesEnabled: true,
+                      zoomControlsEnabled: false,
+                      initialCameraPosition: CameraPosition(
+                        target: LatLng(firstLat, firstLng),
+                        zoom: 12,
+                      ),
+                      markers: _markers,
+                    ),
+                  ],
 
 
                   Row(
@@ -427,7 +634,7 @@ class _MapScreenState extends State<MapScreen> {
 
                   mapProfiles.isEmpty ? const SizedBox() :   Positioned(
 
-                    bottom: 0,
+                    bottom: 84,
                     child: SizedBox(
                       height: 110,
                       width: MediaQuery.of(context).size.width,
@@ -437,6 +644,8 @@ class _MapScreenState extends State<MapScreen> {
                           itemCount: mapProfiles.length,
                           scrollDirection: Axis.horizontal,
                           onPageChanged: (index) {
+                            setState(() => _selectedProfileIndex = index);
+                            if (kIsWeb) return;
                             final p = mapProfiles[index];
                             final pLat = double.tryParse((p.profileLat ?? '').toString());
                             final pLng = double.tryParse((p.profileLongs ?? '').toString());
@@ -572,7 +781,57 @@ class _MapScreenState extends State<MapScreen> {
 
 
 
+class _NearbyRadarPainter extends CustomPainter {
+  final Offset center;
+  final double maxRadius;
+  final Color gridColor;
+  final Color ringColor;
+
+  _NearbyRadarPainter({
+    required this.center,
+    required this.maxRadius,
+    required this.gridColor,
+    required this.ringColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
+    const step = 36.0;
+    for (double x = 0; x <= size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+    }
+    for (double y = 0; y <= size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    final ringPaint = Paint()
+      ..color = ringColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final fillPaint = Paint()
+      ..color = ringColor.withOpacity(0.06)
+      ..style = PaintingStyle.fill;
+
+    for (final factor in [0.35, 0.68, 1.0]) {
+      final r = maxRadius * factor;
+      canvas.drawCircle(center, r, fillPaint);
+      canvas.drawCircle(center, r, ringPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NearbyRadarPainter oldDelegate) =>
+      oldDelegate.center != center ||
+      oldDelegate.maxRadius != maxRadius ||
+      oldDelegate.gridColor != gridColor ||
+      oldDelegate.ringColor != ringColor;
+}
+
  Future updateMarker({id,lat1, long1,title,subTitle,profileuimage,context}) async {
+  if (kIsWeb) return;
   final Uint8List markIcons = await getImages("$profileuimage", 100);
     _markers.clear(); // Clear previous marker
     _markers.add(

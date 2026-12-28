@@ -50,10 +50,14 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
   void initState() {
     super.initState();
     chattingProvider = Provider.of<ChattingProvider>(context, listen: false);
-    chattingProvider.getblockklisttApi(context);
     chattingProvider.searchController.clear();
     chattingProvider.isSearch = false;
     _initChatRooms();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        chattingProvider.getblockklisttApi(context);
+      }
+    });
   }
 
   void _initChatRooms() {
