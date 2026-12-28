@@ -64,6 +64,8 @@ class Config {
   static const String plan = "/plan.php";
   static const String paymentGateway = "/paymentgateway.php";
   static const String planPurchase = "/plan_purchase.php";
+  static const String razorpayCreateOrderApi = "/razorpay_create_order.php";
+  static const String razorpayVerifyPaymentApi = "/razorpay_verify_payment.php";
   static const String faq = "/faq.php";
   static const String accDelete = "/acc_delete.php";
   static const String pageList = "/pagelist.php";

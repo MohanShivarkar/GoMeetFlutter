@@ -5,6 +5,7 @@ import 'package:dating/Logic/cubits/Home_cubit/homestate.dart';
 import 'package:dating/Logic/cubits/premium_cubit/premium_bloc.dart';
 import 'package:dating/Logic/cubits/premium_cubit/premium_state.dart';
 import 'package:dating/core/ui.dart';
+import 'package:dating/presentation/screens/BottomNavBar/bottombar.dart';
 import 'package:dating/presentation/screens/BottomNavBar/homeProvider/homeprovier.dart';
 import 'package:dating/presentation/screens/other/premium/premium_provider.dart';
 import 'package:dating/presentation/widgets/main_button.dart';
@@ -50,9 +51,23 @@ class _PremiumScreenState extends State<PremiumScreen> {
         handlePaymentSuccess: handlePaymentSuccess);
     BlocProvider.of<PremiumBloc>(context,listen: false).planDataApi(context).then((value) {
       BlocProvider.of<PremiumBloc>(context,listen: false).paymentGateway(context).then((value1) {
-       BlocProvider.of<PremiumBloc>(context).completeApi(value.planData!, value1.paymentdata!);
+        final gateways = value1.paymentdata ?? [];
+        final rzpList = gateways.where((g) => g.id?.toString() == "1").toList();
+        if (rzpList.isNotEmpty) {
+          final prov = Provider.of<PremiumProvider>(context, listen: false);
+          prov.updateSelectPayment(1);
+          prov.updatePaymentName(rzpList.first.title ?? "Razorpay");
+          prov.updateAttributes(rzpList.first.attributes ?? "");
+        }
+        BlocProvider.of<PremiumBloc>(context).completeApi(value.planData!, gateways);
       });
     });
+  }
+
+  @override
+  void dispose() {
+    _razorPayClass.desposRazorPay();
+    super.dispose();
   }
 
   late PremiumProvider premiumProvider;
@@ -138,11 +153,25 @@ void handleExternalWallet(ExternalWalletResponse response) {
                                                  ?.translate("Continue") ??
                                                  "Continue", onTap: () {
                                              if (premiumProvider.selectedPayment == 1) {
-                                               _razorPayClass.openCheckout(
-                                                 name: Provider.of<HomeProvider>(context, listen: false).userlocalData.userLogin!.name.toString(),
-                                                 number: Provider.of<HomeProvider>(context, listen: false).userlocalData.userLogin!.mobile.toString(),
-                                                 amount: premiumProvider.selectedPlanPrice.toString(),
-                                                 key: premiumProvider.selectedPaymentattributes.toString(),
+                                               Navigator.pop(context);
+                                               _razorPayClass.startVerifiedCheckout(
+                                                 context: this.context,
+                                                 purpose: 'plan',
+                                                 planId: premiumProvider.selectedPlan.toString(),
+                                                 onVerified: (verified) async {
+                                                   if (!mounted) return;
+                                                   final msg = (verified['ResponseMsg'] ?? 'Plan Purchased Successfully!').toString();
+                                                   Fluttertoast.showToast(msg: msg);
+                                                   Provider.of<HomeProvider>(this.context, listen: false).setSelectPage(0);
+                                                   Navigator.pushNamedAndRemoveUntil(
+                                                     this.context,
+                                                     BottomBar.bottomBarRoute,
+                                                     (route) => false,
+                                                   );
+                                                 },
+                                                 onError: (err) {
+                                                   Fluttertoast.showToast(msg: err);
+                                                 },
                                                );
                                              }
                                              else if (premiumProvider.selectedPayment == 3) {

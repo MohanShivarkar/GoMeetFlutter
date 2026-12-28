@@ -77,8 +77,15 @@ class _ByCoiinState extends State<ByCoiin> {
     );
     BlocProvider.of<PremiumBloc>(context,listen: false).planDataApi(context).then((value) {
       BlocProvider.of<PremiumBloc>(context,listen: false).paymentGateway(context).then((value1) {
-
-        BlocProvider.of<PremiumBloc>(context).completeApi(value.planData!, value1.paymentdata!);
+        final gateways = value1.paymentdata ?? [];
+        final rzpList = gateways.where((g) => g.id?.toString() == "1").toList();
+        if (rzpList.isNotEmpty) {
+          final prov = Provider.of<PremiumProvider>(context, listen: false);
+          prov.updateSelectPayment(1);
+          prov.updatePaymentName(rzpList.first.title ?? "Razorpay");
+          prov.updateAttributes(rzpList.first.attributes ?? "");
+        }
+        BlocProvider.of<PremiumBloc>(context).completeApi(value.planData!, gateways);
       });
     });
 
@@ -89,6 +96,12 @@ class _ByCoiinState extends State<ByCoiin> {
 
     }
 
+  }
+
+  @override
+  void dispose() {
+    _razorPayClass.desposRazorPay();
+    super.dispose();
   }
 
 
@@ -401,13 +414,75 @@ class _ByCoiinState extends State<ByCoiin> {
 
 
                                                                           if (premiumProvider.selectedPayment == 1) {
-                                                                            _razorPayClass.openCheckout(
-                                                                              name: Provider.of<HomeProvider>(context, listen: false).userlocalData.userLogin!.name.toString(),
-                                                                              number: Provider.of<HomeProvider>(context, listen: false).userlocalData.userLogin!.mobile.toString(),
-                                                                              amount: mainpayment.toString(),
-                                                                              key: premiumProvider.selectedPaymentattributes.toString(),
-                                                                            );
                                                                             Navigator.pop(context);
+                                                                            _razorPayClass.startVerifiedCheckout(
+                                                                              context: this.context,
+                                                                              purpose: 'package',
+                                                                              packageId: select,
+                                                                              wallAmt: switchValue ? walletValue : 0,
+                                                                              onVerified: (verified) async {
+                                                                                if (!mounted) return;
+                                                                                await byCoinProvider.coinreportApi(this.context);
+                                                                                await walleteProvider.walletreportApi(context: this.context);
+                                                                                if (!mounted) return;
+                                                                                final msg = (verified['ResponseMsg'] ?? 'Coins Purchased Successfully!').toString();
+                                                                                showDialog<void>(
+                                                                                  barrierDismissible: false,
+                                                                                  context: this.context,
+                                                                                  builder: (dCtx) => AlertDialog(
+                                                                                    backgroundColor: Theme.of(this.context).scaffoldBackgroundColor,
+                                                                                    shape: RoundedRectangleBorder(
+                                                                                      borderRadius: BorderRadius.circular(20),
+                                                                                    ),
+                                                                                    title: Column(
+                                                                                      mainAxisSize: MainAxisSize.min,
+                                                                                      children: [
+                                                                                        Container(
+                                                                                          height: 84,
+                                                                                          width: 84,
+                                                                                          decoration: BoxDecoration(
+                                                                                            shape: BoxShape.circle,
+                                                                                            color: AppColors.appColor,
+                                                                                          ),
+                                                                                          child: const Center(
+                                                                                            child: Icon(Icons.check, size: 32, color: Colors.white),
+                                                                                          ),
+                                                                                        ),
+                                                                                        const SizedBox(height: 14),
+                                                                                        Text(
+                                                                                          msg,
+                                                                                          textAlign: TextAlign.center,
+                                                                                          style: TextStyle(
+                                                                                            fontSize: 18,
+                                                                                            fontFamily: "GilroyBold",
+                                                                                            color: AppColors.appColor,
+                                                                                          ),
+                                                                                        ),
+                                                                                        const SizedBox(height: 18),
+                                                                                        SizedBox(
+                                                                                          width: double.infinity,
+                                                                                          height: 48,
+                                                                                          child: ElevatedButton(
+                                                                                            style: ElevatedButton.styleFrom(
+                                                                                              backgroundColor: AppColors.appColor,
+                                                                                              foregroundColor: Colors.white,
+                                                                                              shape: RoundedRectangleBorder(
+                                                                                                borderRadius: BorderRadius.circular(14),
+                                                                                              ),
+                                                                                            ),
+                                                                                            onPressed: () => Navigator.pop(dCtx),
+                                                                                            child: const Text('Done', style: TextStyle(fontWeight: FontWeight.w700)),
+                                                                                          ),
+                                                                                        ),
+                                                                                      ],
+                                                                                    ),
+                                                                                  ),
+                                                                                );
+                                                                              },
+                                                                              onError: (err) {
+                                                                                Fluttertoast.showToast(msg: err);
+                                                                              },
+                                                                            );
                                                                           }
                                                                           else if (premiumProvider.selectedPayment == 3) {
                                                                             List ids = premiumProvider.selectedPaymentattributes.toString().split(",");

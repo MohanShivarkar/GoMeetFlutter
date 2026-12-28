@@ -59,11 +59,25 @@ class _Wallete_ScreenState extends State<Wallete_Screen> {
     );
     BlocProvider.of<PremiumBloc>(context,listen: false).planDataApi(context).then((value) {
       BlocProvider.of<PremiumBloc>(context,listen: false).paymentGateway(context).then((value1) {
-        BlocProvider.of<PremiumBloc>(context).completeApi(value.planData!, value1.paymentdata!);
+        final gateways = value1.paymentdata ?? [];
+        final rzpList = gateways.where((g) => g.id?.toString() == "1").toList();
+        if (rzpList.isNotEmpty) {
+          final prov = Provider.of<PremiumProvider>(context, listen: false);
+          prov.updateSelectPayment(1);
+          prov.updatePaymentName(rzpList.first.title ?? "Razorpay");
+          prov.updateAttributes(rzpList.first.attributes ?? "");
+        }
+        BlocProvider.of<PremiumBloc>(context).completeApi(value.planData!, gateways);
       });
     });
     walleteProvider = Provider.of<WalleteProvider>(context,listen: false);
     walleteProvider.walletreportApi(context: context);
+  }
+
+  @override
+  void dispose() {
+    _razorPayClass.desposRazorPay();
+    super.dispose();
   }
 
 
@@ -152,13 +166,78 @@ class _Wallete_ScreenState extends State<Wallete_Screen> {
                                                       ?.translate("Continue") ??
                                                       "Continue", onTap: () {
                                                   if (premiumProvider.selectedPayment == 1) {
-                                                    _razorPayClass.openCheckout(
-                                                      name: Provider.of<HomeProvider>(context, listen: false).userlocalData.userLogin!.name.toString(),
-                                                      number: Provider.of<HomeProvider>(context, listen: false).userlocalData.userLogin!.mobile.toString(),
-                                                      amount: walletController.text,
-                                                      key: premiumProvider.selectedPaymentattributes.toString(),
-                                                    );
+                                                    final topUpAmount = double.tryParse(walletController.text.trim()) ?? 0;
+                                                    if (topUpAmount < 1) {
+                                                      Fluttertoast.showToast(msg: 'Please enter a valid amount (minimum 1).');
+                                                      return;
+                                                    }
                                                     Navigator.pop(context);
+                                                    _razorPayClass.startVerifiedCheckout(
+                                                      context: this.context,
+                                                      purpose: 'wallet',
+                                                      amount: topUpAmount,
+                                                      onVerified: (verified) async {
+                                                        if (!mounted) return;
+                                                        final addedText = walletController.text.trim();
+                                                        walletController.clear();
+                                                        await walleteProvider.walletreportApi(context: this.context);
+                                                        if (!mounted) return;
+                                                        final currency = Provider.of<HomeProvider>(this.context, listen: false).currency;
+                                                        showModalBottomSheet<void>(
+                                                          isDismissible: true,
+                                                          backgroundColor: Theme.of(this.context).scaffoldBackgroundColor,
+                                                          shape: const RoundedRectangleBorder(
+                                                            borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+                                                          ),
+                                                          context: this.context,
+                                                          builder: (sheetCtx) => SafeArea(
+                                                            child: Padding(
+                                                              padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
+                                                              child: Column(
+                                                                mainAxisSize: MainAxisSize.min,
+                                                                children: [
+                                                                  CircleAvatar(
+                                                                    radius: 34,
+                                                                    backgroundColor: AppColors.appColor,
+                                                                    child: const Icon(Icons.check, color: Colors.white, size: 32),
+                                                                  ),
+                                                                  const SizedBox(height: 16),
+                                                                  Text(
+                                                                    'Top up $currency$addedText',
+                                                                    style: Theme.of(this.context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+                                                                  ),
+                                                                  const SizedBox(height: 4),
+                                                                  Text(
+                                                                    'Successfully added to your wallet',
+                                                                    style: Theme.of(this.context).textTheme.bodyMedium,
+                                                                    textAlign: TextAlign.center,
+                                                                  ),
+                                                                  const SizedBox(height: 20),
+                                                                  SizedBox(
+                                                                    width: double.infinity,
+                                                                    height: 48,
+                                                                    child: ElevatedButton(
+                                                                      style: ElevatedButton.styleFrom(
+                                                                        backgroundColor: AppColors.appColor,
+                                                                        foregroundColor: Colors.white,
+                                                                        shape: RoundedRectangleBorder(
+                                                                          borderRadius: BorderRadius.circular(24),
+                                                                        ),
+                                                                      ),
+                                                                      onPressed: () => Navigator.pop(sheetCtx),
+                                                                      child: const Text('Done', style: TextStyle(fontWeight: FontWeight.w700)),
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        );
+                                                      },
+                                                      onError: (err) {
+                                                        Fluttertoast.showToast(msg: err);
+                                                      },
+                                                    );
                                                   }
                                                   else if (premiumProvider.selectedPayment == 3) {
                                                     List ids = premiumProvider

@@ -1,13 +1,13 @@
 // lib/stubs/razorpay_stub.dart
 //
-// Web stub for razorpay_flutter.
-// Selected by conditional import when dart.library.html is available.
-// All payment operations are no-ops on web.
+// Flutter Web implementation of the Razorpay SDK surface, backed by
+// Razorpay Checkout.js (`web/razorpay_web_helper.js`).
+// Selected by conditional import when `dart.library.html` is available.
 
-// ignore_for_file: avoid_classes_with_only_static_members
+// ignore_for_file: avoid_classes_with_only_static_members, avoid_web_libraries_in_flutter, deprecated_member_use
 
-import 'package:dating/main.dart' show navigatorKey;
-import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'dart:js' as js;
 
 class Razorpay {
   static const String EVENT_PAYMENT_SUCCESS = 'payment.success';
@@ -17,18 +17,53 @@ class Razorpay {
   final Map<String, Function> _handlers = {};
 
   void open(Map<String, dynamic> options) {
-    const msg = 'Razorpay checkout is currently available on mobile. Please use Stripe or Wallet on Web.';
-    final errHandler = _handlers[EVENT_PAYMENT_ERROR];
-    if (errHandler != null) {
-      try {
-        errHandler(PaymentFailureResponse(1, msg, null));
-      } catch (_) {}
+    final successHandler = _handlers[EVENT_PAYMENT_SUCCESS];
+    final errorHandler = _handlers[EVENT_PAYMENT_ERROR];
+
+    try {
+      if (!js.context.hasProperty('LoveCloudRazorpay')) {
+        _emitError(
+          errorHandler,
+          1,
+          'Razorpay Checkout script is not loaded yet. Please refresh and try again.',
+        );
+        return;
+      }
+
+      final bridge = js.context['LoveCloudRazorpay'];
+      final payload = jsonEncode(options);
+
+      final onSuccess = (dynamic paymentId, dynamic orderId, dynamic signature) {
+        if (successHandler != null) {
+          try {
+            successHandler(
+              PaymentSuccessResponse(
+                paymentId?.toString(),
+                orderId?.toString(),
+                signature?.toString(),
+              ),
+            );
+          } catch (_) {}
+        }
+      };
+
+      final onError = (dynamic code, dynamic message) {
+        final errCode = int.tryParse(code?.toString() ?? '') ?? 1;
+        final errMsg = (message?.toString() ?? 'Payment could not be completed.').trim();
+        _emitError(errorHandler, errCode, errMsg);
+      };
+
+      bridge.callMethod('open', [payload, onSuccess, onError]);
+    } catch (e) {
+      _emitError(errorHandler, 1, 'Unable to open Razorpay Checkout: $e');
     }
-    final ctx = navigatorKey.currentContext;
-    if (ctx != null) {
-      ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(
-        const SnackBar(content: Text(msg)),
-      );
+  }
+
+  void _emitError(Function? handler, int code, String message) {
+    if (handler != null) {
+      try {
+        handler(PaymentFailureResponse(code, message, null));
+      } catch (_) {}
     }
   }
 
