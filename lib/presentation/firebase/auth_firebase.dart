@@ -31,7 +31,9 @@ class FirebaseAuthService extends ChangeNotifier {
         } catch (_) {}
       }
       if (data is Map && data['Result']?.toString() == 'true') {
-        final token = data['firebase_custom_token']?.toString() ?? '';
+        final token = (data['custom_token'] ?? data['firebase_custom_token'])
+                ?.toString() ??
+            '';
         if (token.isNotEmpty) {
           await FirebaseAuth.instance
               .signInWithCustomToken(token)

@@ -41,11 +41,13 @@ if (!$isStatelessApi && isset($_SESSION['sel_lan'])) {
 if (PHP_SAPI !== 'cli') {
     $allowedOriginsEnv = trim((string)(getenv('LOVECLOUD_ALLOWED_ORIGINS') ?: ''));
     $origin = trim((string)($_SERVER['HTTP_ORIGIN'] ?? ''));
-    if ($allowedOriginsEnv !== '' && $origin !== '') {
-        $allowedList = array_map('trim', explode(',', $allowedOriginsEnv));
-        if (in_array($origin, $allowedList, true)) {
-            header('Access-Control-Allow-Origin: ' . $origin);
-            header('Vary: Origin');
+    if ($allowedOriginsEnv !== '') {
+        if ($origin !== '') {
+            $allowedList = array_map('trim', explode(',', $allowedOriginsEnv));
+            if (in_array($origin, $allowedList, true)) {
+                header('Access-Control-Allow-Origin: ' . $origin);
+                header('Vary: Origin');
+            }
         }
     } else {
         header('Access-Control-Allow-Origin: *');

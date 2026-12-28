@@ -22,11 +22,15 @@
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set X-Frame-Options "SAMEORIGIN"
 
-  # Release-sensitive shell & service worker files MUST revalidate every load
+  # Release-sensitive shell, bootstrap, main bundle & service worker files revalidate cleanly
   <FilesMatch "^(index\.html|version\.json|flutter_bootstrap\.js|flutter_service_worker\.js|firebase-messaging-sw\.js|manifest\.json)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
     Header set Pragma "no-cache"
     Header set Expires "0"
+  </FilesMatch>
+
+  <FilesMatch "^main\.dart\.js$">
+    Header set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
 
   # Versioned/hashed static assets, fonts, WASM, and media: long-lived immutable CDN cache
@@ -34,8 +38,8 @@
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
 
-  # App JS bundles: cacheable with revalidation (purged cleanly by version.json check on release)
-  <FilesMatch "^(main\.dart\.js|agora_web_helper\.js|chat_media_helper\.js|razorpay_web_helper\.js)$">
+  # Helper JS bundles: cacheable with revalidation
+  <FilesMatch "^(agora_web_helper\.js|chat_media_helper\.js|razorpay_web_helper\.js)$">
     Header set Cache-Control "public, max-age=86400, stale-while-revalidate=604800"
   </FilesMatch>
 </IfModule>

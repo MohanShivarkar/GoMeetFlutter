@@ -23,4 +23,5 @@ if ($issued === null) {
     ));
 }
 
+$issued['firebase_custom_token'] = $issued['custom_token'];
 lc_json_response(200, true, 'Firebase custom token issued.', $issued);

@@ -1,0 +1,23 @@
+# LoveCloud Root Backend Security Rules
+# Blocks direct HTTP access to SQL migrations, internal PHP includes,
+# service account JSON keys, environment files, backups, and logs.
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Preserve Authorization header for PHP REST APIs
+    RewriteCond %{HTTP:Authorization} ^(.*)
+    RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
+
+    # Block direct web access to internal directories
+    RewriteRule ^(migrations|inc|backups|\.git)/ - [F,L,NC]
+</IfModule>
+
+<FilesMatch "\.(sql|env|log|bak|ini|sh|pem|key|md|yml|yaml|lock)$">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
