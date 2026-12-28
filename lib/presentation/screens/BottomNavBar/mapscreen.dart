@@ -399,7 +399,7 @@ class _MapScreenState extends State<MapScreen> {
                 children: [
 
                   if (kIsWeb)
-                    Positioned.fill(
+                    SizedBox.expand(
                       child: _buildWebNearbyMap(context, mapProfiles, safeRadius),
                     )
                   else ...[
