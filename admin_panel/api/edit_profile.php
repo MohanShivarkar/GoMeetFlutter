@@ -104,8 +104,19 @@ try {
     $lats = $coords !== null ? (string)$coords[0] : '';
     $longs = $coords !== null ? (string)$coords[1] : '';
 
-    $passwordChanged = ($submittedPassword !== '' && !hash_equals((string)$existing['password'], $submittedPassword));
-    $password = $submittedPassword !== '' ? $submittedPassword : (string)$existing['password'];
+    $existingHash = (string)($existing['password'] ?? '');
+    $isSamePassword = false;
+    if ($submittedPassword !== '') {
+        if (strpos($existingHash, '$2y$') === 0 || strpos($existingHash, '$2a$') === 0 || strpos($existingHash, '$argon2') === 0) {
+            $isSamePassword = password_verify($submittedPassword, $existingHash);
+        } else {
+            $isSamePassword = hash_equals($existingHash, $submittedPassword);
+        }
+    }
+    $passwordChanged = ($submittedPassword !== '' && !$isSamePassword);
+    $password = $passwordChanged
+        ? password_hash($submittedPassword, PASSWORD_BCRYPT)
+        : $existingHash;
 
     $stmt = lc_statement(
         $dating,

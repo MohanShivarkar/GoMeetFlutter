@@ -10,6 +10,8 @@ import 'package:dating/Logic/cubits/Home_cubit/home_cubit.dart';
 import 'package:dating/Logic/cubits/auth_cubit/auth_cubit.dart';
 import 'package:dating/Logic/cubits/language_cubit/language_bloc.dart';
 import 'package:dating/Logic/cubits/litedark/lite_dark_cubit.dart';
+import 'package:dating/core/app_toast.dart';
+import 'package:dating/core/feature_flag_service.dart';
 import 'package:dating/core/ui.dart';
 import 'package:dating/presentation/screens/other/editProfile/editprofile.dart';
 import 'package:dating/presentation/screens/other/premium/plandetials.dart';
@@ -18,6 +20,7 @@ import 'package:dating/presentation/screens/other/profileScreen/blocklist_page.d
 import 'package:dating/presentation/screens/other/profileScreen/faqpage.dart';
 import 'package:dating/presentation/screens/other/profileScreen/pagelist.dart';
 import 'package:dating/presentation/screens/other/profileScreen/profile_privacy.dart';
+import 'package:dating/presentation/screens/other/profileScreen/two_factor_auth_screen.dart';
 import 'package:dating/platform/camera/profile_photo_validator.dart';
 import 'package:dating/presentation/screens/other/profileScreen/profile_provider.dart';
 import 'package:dating/presentation/screens/splash_bording/onBordingProvider/onbording_provider.dart';
@@ -704,6 +707,49 @@ class _ProfilePageState extends State<ProfilePage> {
                               colorFilter: ColorFilter.mode(Theme.of(context).indicatorColor, BlendMode.srcIn),
                             ),
                           ),
+                          if (FeatureFlagService.instance.isEnabled('totp_mfa'))
+                            ListTile(
+                              onTap: () {
+                                Navigator.pushNamed(
+                                  context,
+                                  TwoFactorAuthScreen.routeName,
+                                );
+                              },
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: SizedBox(
+                                height: 30,
+                                width: 30,
+                                child: Center(
+                                  child: Icon(
+                                    Icons.verified_user_outlined,
+                                    size: 22,
+                                    color: AppColors.appColor,
+                                  ),
+                                ),
+                              ),
+                              title: Text(
+                                "Two-Factor Auth (2FA)",
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              subtitle: Text(
+                                "Protect your account with an authenticator app",
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(fontSize: 12),
+                              ),
+                              trailing: SvgPicture.asset(
+                                "assets/icons/Arrow - Right 2.svg",
+                                colorFilter: ColorFilter.mode(
+                                  Theme.of(context).indicatorColor,
+                                  BlendMode.srcIn,
+                                ),
+                              ),
+                            ),
                           onbordingCubit.smaTypeApiModel?.giftFun == "Enabled" ?  ListView.builder(
                             clipBehavior: Clip.none,
                               physics: const NeverScrollableScrollPhysics(),
@@ -800,7 +846,17 @@ class _ProfilePageState extends State<ProfilePage> {
                                         child: Switch(
                                             value: context.watch<ThemeBloc>().state.isDark,
                                             onChanged: (r) async {
-                                              await BlocProvider.of<ThemeBloc>(context, listen: false).setDarkMode(r);
+                                              final themeBloc = BlocProvider.of<ThemeBloc>(context, listen: false);
+                                              final previous = themeBloc.state.isDark;
+                                              await themeBloc.setDarkMode(r);
+                                              if (!context.mounted) return;
+                                              AppToast.withUndo(
+                                                context,
+                                                message: r ? 'Dark mode enabled' : 'Light mode enabled',
+                                                onUndo: () {
+                                                  themeBloc.setDarkMode(previous);
+                                                },
+                                              );
                                             })),
                                   ) :
                                   profileProvider.menuList[i]["iconShow"] == "1" ? SvgPicture.asset("${profileProvider.menuList[i]["traling"]}",colorFilter: ColorFilter.mode(Theme.of(context).indicatorColor, BlendMode.srcIn),) : const SizedBox(),
@@ -898,7 +954,17 @@ class _ProfilePageState extends State<ProfilePage> {
                                         child: Switch(
                                             value: context.watch<ThemeBloc>().state.isDark,
                                             onChanged: (r) async {
-                                              await BlocProvider.of<ThemeBloc>(context, listen: false).setDarkMode(r);
+                                              final themeBloc = BlocProvider.of<ThemeBloc>(context, listen: false);
+                                              final previous = themeBloc.state.isDark;
+                                              await themeBloc.setDarkMode(r);
+                                              if (!context.mounted) return;
+                                              AppToast.withUndo(
+                                                context,
+                                                message: r ? 'Dark mode enabled' : 'Light mode enabled',
+                                                onUndo: () {
+                                                  themeBloc.setDarkMode(previous);
+                                                },
+                                              );
                                             })),
                                   ) :
                                   profileProvider.menuListcondition[i]["iconShow"] == "1" ? SvgPicture.asset("${profileProvider.menuListcondition[i]["traling"]}",colorFilter: ColorFilter.mode(Theme.of(context).indicatorColor, BlendMode.srcIn),) : const SizedBox(),

@@ -40,11 +40,15 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:provider/provider.dart';
 
 // Push notifications manager (Web + Android + iOS) & legacy OneSignal init
+import 'dart:async';
+import 'package:dating/core/error_tracker.dart';
+import 'package:dating/core/feature_flag_service.dart';
 import 'package:dating/core/push_notification_function.dart';
 import 'package:dating/core/push_notification_manager.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  ErrorTracker.instance.installGlobalHandlers();
 
   usePathUrlStrategy();
 
@@ -65,9 +69,10 @@ Future<void> main() async {
     const LoveCloudApp(),
   );
 
-  // Initialize unified Web + Mobile push notifications & OneSignal mobile fallback
-  await PushNotificationManager.instance.initialize();
-  await initPlatformState();
+  // Defer non-critical background services until after first paint.
+  unawaited(FeatureFlagService.instance.refresh());
+  unawaited(PushNotificationManager.instance.initialize());
+  unawaited(initPlatformState());
 }
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();

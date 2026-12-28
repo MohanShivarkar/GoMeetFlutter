@@ -1,0 +1,21 @@
+# LoveCloud PHP REST API — Compression, Auth Header Passthrough & Security
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Preserve Authorization header for Bearer token authentication under Apache/PHP-FPM
+  RewriteCond %{HTTP:Authorization} ^(.*)
+  RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
+</IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE application/json text/plain
+</IfModule>
+
+<IfModule mod_brotli.c>
+  AddOutputFilterByType BROTLI_COMPRESS application/json text/plain
+</IfModule>
+
+# Block direct HTTP access to hidden files, backups, or SQL scripts
+<FilesMatch "(^\.|~$|\.sql$|\.env$|\.bak$|\.log$)">
+  Require all denied
+</FilesMatch>

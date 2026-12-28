@@ -1,5 +1,6 @@
 import 'package:dating/Logic/cubits/onBording_cubit/onbording_cubit.dart';
 import 'package:dating/Logic/cubits/onBording_cubit/onbording_state.dart';
+import 'package:dating/core/app_toast.dart';
 import 'package:dating/core/otp_service.dart';
 import 'package:dating/presentation/screens/BottomNavBar/home_screen.dart';
 import 'package:dating/presentation/screens/splash_bording/creat_steps.dart';
@@ -49,6 +50,121 @@ class _LoginScreenState extends State<LoginScreen> {
 
 
   int? otpvarable;
+  String? _identifierError;
+  String? _passwordError;
+
+  Future<void> _showMfaChallengeDialog(MfaRequiredState mfaState) async {
+    final codeCtrl = TextEditingController();
+    String? dialogError;
+    bool submitting = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (dialogCtx, setDialogState) {
+            final theme = Theme.of(dialogCtx);
+            return AlertDialog(
+              backgroundColor: theme.cardColor,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: Text(
+                'Two-Factor Verification',
+                style: theme.textTheme.headlineSmall?.copyWith(fontSize: 18),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    mfaState.message,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: codeCtrl,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: '6-Digit Code or Recovery Code *',
+                      hintText: '123456',
+                      filled: true,
+                      fillColor: theme.scaffoldBackgroundColor,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                  if (dialogError != null && dialogError!.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      dialogError!,
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: submitting
+                      ? null
+                      : () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.appColor,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: submitting
+                      ? null
+                      : () async {
+                          final code = codeCtrl.text.trim();
+                          if (code.length < 6) {
+                            setDialogState(() {
+                              dialogError =
+                                  'Enter your 6-digit authenticator code or recovery code.';
+                            });
+                            return;
+                          }
+                          setDialogState(() {
+                            submitting = true;
+                            dialogError = null;
+                          });
+                          final ok = await BlocProvider.of<OnbordingCubit>(
+                            context,
+                            listen: false,
+                          ).verifyMfaChallenge(
+                            challengeId: mfaState.challengeId,
+                            code: code,
+                            context: context,
+                          );
+                          if (!dialogCtx.mounted) return;
+                          if (ok) {
+                            Navigator.of(dialogCtx).pop();
+                          } else {
+                            setDialogState(() {
+                              submitting = false;
+                              dialogError =
+                                  'Verification failed. Check your code and try again.';
+                            });
+                          }
+                        },
+                  child: Text(submitting ? 'Verifying...' : 'Verify'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    codeCtrl.dispose();
+  }
 
   void _openForgotPasswordSheet() {
     showModalBottomSheet(
@@ -254,14 +370,44 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizBoxH(size: 0.04),
+                    Text(
+                      "${AppLocalizations.of(context)?.translate("Email or MobileNumber") ?? "Email or Mobile Number"} *",
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    const SizedBox(height: 6),
                     TextFieldPro(
                         textalingn: TextAlign.start,
                         prefixIconIconPath: "assets/icons/envelope.svg",
                         inputType: TextInputType.text,
                         controller: onBordingProvider.emailLogin,
+                        onChangee: (_) {
+                          if (_identifierError != null) {
+                            setState(() => _identifierError = null);
+                          }
+                        },
                         hintText: AppLocalizations.of(context)?.translate("Email or MobileNumber") ?? "Email or MobileNumber"
                     ),
+                    if (_identifierError != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        _identifierError!,
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                     const SizBoxH(size: 0.02),
+                    Text(
+                      "${AppLocalizations.of(context)?.translate("Password") ?? "Password"} *",
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    const SizedBox(height: 6),
                     TextFieldPro(
                         surfixOntap: () {
                           onBordingProvider.updatebloginPass();
@@ -273,8 +419,24 @@ class _LoginScreenState extends State<LoginScreen> {
                             ? "assets/icons/eye-slash.svg"
                             : "assets/icons/eye.svg",
                         controller: onBordingProvider.passwordLogin,
+                        onChangee: (_) {
+                          if (_passwordError != null) {
+                            setState(() => _passwordError = null);
+                          }
+                        },
                         hintText: AppLocalizations.of(context)?.translate("Password") ?? "Password"
                     ),
+                    if (_passwordError != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        _passwordError!,
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                     const SizBoxH(size: 0.02),
                     RichText(
                         text: TextSpan(children: [
@@ -290,7 +452,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     ])),
                     const SizBoxH(size: 0.04),
                     MainButton(
-                      title: AppLocalizations.of(context)?.translate("Sign In") ?? "Sign In",
+                      title: onbordingCubit.state is LoadingState
+                          ? "Signing In..."
+                          : (AppLocalizations.of(context)?.translate("Sign In") ?? "Sign In"),
                       titleColor: Colors.white,
                       bgColor: AppColors.appColor,
                       onTap: () {
@@ -300,16 +464,36 @@ class _LoginScreenState extends State<LoginScreen> {
                         }
                         final identifier = onBordingProvider.emailLogin.text.trim();
                         final password = onBordingProvider.passwordLogin.text;
-                        if (identifier.isEmpty || password.isEmpty) {
-                          Fluttertoast.showToast(msg: "Please Enter All Input");
-                        } else {
-                          cubit.loginWithEmailPass(
-                            context: context,
-                            mobile: identifier,
-                            password: password,
-                            ccode: "+91",
-                          );
+                        String? idErr;
+                        String? passErr;
+                        if (identifier.isEmpty) {
+                          idErr = "Please enter your email or mobile number.";
+                        } else if (!identifier.contains('@') &&
+                            identifier.replaceAll(RegExp(r'\D'), '').length < 6) {
+                          idErr = "Enter a valid email address or mobile number.";
                         }
+                        if (password.isEmpty) {
+                          passErr = "Please enter your password.";
+                        } else if (password.length < 4) {
+                          passErr = "Password is too short.";
+                        }
+                        if (idErr != null || passErr != null) {
+                          setState(() {
+                            _identifierError = idErr;
+                            _passwordError = passErr;
+                          });
+                          return;
+                        }
+                        setState(() {
+                          _identifierError = null;
+                          _passwordError = null;
+                        });
+                        cubit.loginWithEmailPass(
+                          context: context,
+                          mobile: identifier,
+                          password: password,
+                          ccode: "+91",
+                        );
                       },
                     ),
                     const SizBoxH(size: 0.04),
@@ -349,8 +533,11 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             BlocConsumer<OnbordingCubit, OnbordingState>(
                 listener: (context, state) {
+              if (state is MfaRequiredState) {
+                _showMfaChallengeDialog(state);
+              }
               if (state is ErrorState) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(state.error)));
+                AppToast.error(context, state.error);
               }
               if (state is CompletSteps) {
                 Navigator.pushNamedAndRemoveUntil(

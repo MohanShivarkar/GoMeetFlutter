@@ -1,115 +1,143 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-require dirname( dirname(__FILE__) ).'/inc/Gomeet.php';
-require_once dirname( dirname(__FILE__) ).'/inc/SessionAuth.php';
+<?php
+/**
+ * Gift Transfer Endpoint — Hardened with prepared statements, positive coin
+ * validation, bidirectional block check, and deadlock-safe transactional lock.
+ */
+require dirname(dirname(__FILE__)) . '/inc/Connection.php';
+require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
+require_once dirname(dirname(__FILE__)) . '/inc/PushNotifier.php';
+
 header('Content-Type: application/json; charset=utf-8');
-$data = json_decode(file_get_contents('php://input'), true);
-if (!is_array($data)) { $data = array(); }
-$data['sender_id'] = (string)lc_require_authenticated_uid($dating, $data['sender_id'] ?? null);
 
-if($data['sender_id'] == '' or $data['coin'] == '' or $data['receiver_id'] == '' or $data['gift_img'] == '')
-{
-    
-    $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went Wrong!");
+$data = lc_request_json();
+$senderId = (int)lc_require_authenticated_uid($dating, $data['sender_id'] ?? null);
+$receiverId = isset($data['receiver_id']) && is_numeric($data['receiver_id']) ? (int)$data['receiver_id'] : 0;
+$requestedCoin = isset($data['coin']) && is_numeric($data['coin']) ? (int)$data['coin'] : -1;
+$rawGiftImg = trim((string)($data['gift_img'] ?? ''));
+
+if ($receiverId <= 0 || $rawGiftImg === '' || $requestedCoin < 0) {
+    lc_json_response(400, false, 'Valid receiver_id, gift_img, and non-negative coin amount are required.');
 }
-else
-{
-	$sender_id = $data['sender_id'];
-	$coin = $data['coin'];
-	$receiver_id = $data['receiver_id'];
-	$gift_img = explode(',',$data['gift_img']);
-	
-	$vp = $dating->query("select coin from tbl_user where id=" . $receiver_id . "")->fetch_assoc();
-	$vps = $dating->query("select coin from tbl_user where id=" . $sender_id . "")->fetch_assoc();
-     if ($vps['coin'] >= $coin) {
-		 
-		 
-	  
-	   foreach($gift_img as $f)
-	   {
-		 $table="gift_collect";
-  $field_values=array("sender_id","receiver_id","gift_img");
-  $data_values=array("$sender_id","$receiver_id","$f");
-   
-      $h = new Gomeet($dating);
-	  $checks = $h->datinginsertdata_Api($field_values,$data_values,$table);  
-	   }
-	   
-	   if($coin != 0)
-	   {
-	       
-	   $table="tbl_user";
-  $field = array('coin'=>$vp['coin']+$coin);
-  $where = "where id=".$receiver_id."";
-$h = new Gomeet($dating);
-	  $check = $h->datingupdateData_Api($field,$table,$where);
-	  
-	   $timestamps    = date("Y-m-d");
-	   $table="coin_report";
-  $field_values=array("uid","message","status","amt","tdate");
-  $data_values=array("$receiver_id",'Gift Coin Balance Added!!','Credit',"$coin","$timestamps");
-   
-      $h = new Gomeet($dating);
-	  $checks = $h->datinginsertdata_Api($field_values,$data_values,$table);
-	  
-	  $mb = $vps['coin'] - $coin;
-	  $table="tbl_user";
-  $field = array('coin'=>"$mb");
-  $where = "where id=".$sender_id."";
-$h = new Gomeet($dating);
-	  $check = $h->datingupdateData_Api($field,$table,$where);
-		 
-		 
-		 $timestamps    = date("Y-m-d");
-	   $table="coin_report";
-  $field_values=array("uid","message","status","amt","tdate");
-  $data_values=array("$sender_id",'Gift Coin Transfer Successfully!!','Debit',"$coin","$timestamps");
-   
-      $h = new Gomeet($dating);
-	  $checks = $h->datinginsertdata_Api($field_values,$data_values,$table);
-	  
-	   }
-	    $udata = $dating->query("select * from tbl_user where id=".$receiver_id."")->fetch_assoc();
-$name = $udata['name'];
-$content = array(
-       "en" => 'Someone Send You Gift.'
-   );
-$heading = array(
-   "en" => "Gift Send!!"
-);
 
-$fields = array(
-'app_id' => $set['one_key'],
-'included_segments' =>  array("Active Users"),
-'filters' => array(array('field' => 'tag', 'key' => 'user_id', 'relation' => '=', 'value' => $receiver_id)),
-'contents' => $content,
-'headings' => $heading
-);
-
-$fields = json_encode($fields);
-
- 
-$ch = curl_init();
-curl_setopt($ch, CURLOPT_URL, "https://onesignal.com/api/v1/notifications");
-curl_setopt($ch, CURLOPT_HTTPHEADER, 
-array('Content-Type: application/json; charset=utf-8',
-'Authorization: Basic '.$set['one_hash']));
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, TRUE);
-curl_setopt($ch, CURLOPT_HEADER, FALSE);
-curl_setopt($ch, CURLOPT_POST, TRUE);
-curl_setopt($ch, CURLOPT_POSTFIELDS, $fields);
-curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, FALSE);
- 
-$response = curl_exec($ch);
-curl_close($ch);
-
-	  $tbwallet = $dating->query("select coin from tbl_user where id=" . $sender_id . "")->fetch_assoc();
-         $returnArr = ["ResponseCode" => "200", "Result" => "true", "ResponseMsg" => "Gift Transfer Successfully!!", "coin" => $tbwallet['coin']];
-	 }
-	 else 
-	 {
-		 $tbwallet = $dating->query("select coin from tbl_user where id=" . $sender_id . "")->fetch_assoc();
-         $returnArr = ["ResponseCode" => "200", "Result" => "false", "ResponseMsg" => "Coin Balance Not There As Per Operation Refresh One Time Screen!!!", "coin" => $tbwallet['coin']];
-	 }
+if ($receiverId === $senderId) {
+    lc_json_response(422, false, 'You cannot send a gift to yourself.');
 }
-echo json_encode($returnArr);
+
+if (lc_is_blocked_between($dating, $senderId, $receiverId)) {
+    lc_json_response(403, false, 'You cannot send gifts to this user.');
+}
+
+$giftImages = array_values(array_filter(array_map('trim', explode(',', $rawGiftImg))));
+if (empty($giftImages) || count($giftImages) > 20) {
+    lc_json_response(422, false, 'Please select between 1 and 20 gifts.');
+}
+
+// Compute authoritative coin total from tbl_gift when all selected gift images match catalog
+$computedCoin = 0;
+$catalogMatchedAll = true;
+foreach ($giftImages as $img) {
+    $giftRow = lc_row(
+        $dating,
+        'SELECT price FROM tbl_gift WHERE img = ? AND status = 1 LIMIT 1',
+        's',
+        array($img)
+    );
+    if ($giftRow !== null) {
+        $computedCoin += max(0, (int)$giftRow['price']);
+    } else {
+        $catalogMatchedAll = false;
+    }
+}
+$coin = $catalogMatchedAll ? $computedCoin : $requestedCoin;
+if ($coin < 0) {
+    lc_json_response(422, false, 'Invalid gift coin amount.');
+}
+
+$today = gmdate('Y-m-d');
+$firstLockId = min($senderId, $receiverId);
+$secondLockId = max($senderId, $receiverId);
+
+$dating->begin_transaction();
+try {
+    $lockStmt = $dating->prepare('SELECT id, name, coin FROM tbl_user WHERE id IN (?, ?) AND status = 1 ORDER BY id ASC FOR UPDATE');
+    $lockStmt->bind_param('ii', $firstLockId, $secondLockId);
+    $lockStmt->execute();
+    $rows = $lockStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $lockStmt->close();
+
+    $byId = array();
+    foreach ($rows as $r) {
+        $byId[(int)$r['id']] = $r;
+    }
+
+    if (!isset($byId[$senderId]) || !isset($byId[$receiverId])) {
+        $dating->rollback();
+        lc_json_response(404, false, 'Sender or recipient account not found.');
+    }
+
+    $senderCoins = (int)$byId[$senderId]['coin'];
+    $receiverCoins = (int)$byId[$receiverId]['coin'];
+
+    if ($senderCoins < $coin) {
+        $dating->rollback();
+        lc_json_response(200, false, 'Insufficient coin balance. Please top up your coins.', array(
+            'coin' => (string)$senderCoins,
+        ));
+    }
+
+    $giftIns = $dating->prepare('INSERT INTO gift_collect (sender_id, receiver_id, gift_img) VALUES (?, ?, ?)');
+    foreach ($giftImages as $img) {
+        $safeImg = substr($img, 0, 255);
+        $giftIns->bind_param('iis', $senderId, $receiverId, $safeImg);
+        $giftIns->execute();
+    }
+    $giftIns->close();
+
+    $newSenderCoins = $senderCoins - $coin;
+    $newReceiverCoins = $receiverCoins + $coin;
+
+    if ($coin > 0) {
+        $u1 = lc_statement($dating, 'UPDATE tbl_user SET coin = ? WHERE id = ?', 'ii', array($newSenderCoins, $senderId));
+        $u1->close();
+        $u2 = lc_statement($dating, 'UPDATE tbl_user SET coin = ? WHERE id = ?', 'ii', array($newReceiverCoins, $receiverId));
+        $u2->close();
+
+        $c1 = lc_statement(
+            $dating,
+            'INSERT INTO coin_report (uid, message, status, amt, tdate) VALUES (?, ?, ?, ?, ?)',
+            'issis',
+            array($receiverId, 'Gift Coin Balance Added!!', 'Credit', $coin, $today)
+        );
+        $c1->close();
+
+        $c2 = lc_statement(
+            $dating,
+            'INSERT INTO coin_report (uid, message, status, amt, tdate) VALUES (?, ?, ?, ?, ?)',
+            'issis',
+            array($senderId, 'Gift Coin Transfer Successfully!!', 'Debit', $coin, $today)
+        );
+        $c2->close();
+    }
+
+    $dating->commit();
+
+    $senderName = trim((string)($byId[$senderId]['name'] ?? 'Someone'));
+    try {
+        lc_send_fcm_push(
+            $dating,
+            $receiverId,
+            'New Gift Received!',
+            $senderName . ' sent you a gift!',
+            array('type' => 'message', 'id' => (string)$senderId, 'name' => $senderName),
+            true
+        );
+    } catch (Throwable $ignore) {}
+
+    lc_json_response(200, true, 'Gift Transfer Successfully!!', array(
+        'coin' => (string)$newSenderCoins,
+    ));
+} catch (Throwable $e) {
+    $dating->rollback();
+    error_log('giftbuy.php error: ' . $e->getMessage());
+    lc_json_response(500, false, 'Unable to send gift right now.');
+}

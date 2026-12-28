@@ -96,6 +96,12 @@ class Config {
   static const String mygiftapi = "/my_gift.php";
   static const String referansearnapi = "/getdata.php";
   static const String paystackapi = "paystack/index.php";
+  static const String featureFlagsApi = "/feature_flags.php";
+  static const String healthApi = "/health.php";
+  static const String mfaSetupApi = "/mfa_setup.php";
+  static const String mfaVerifyApi = "/mfa_verify.php";
+  static const String mfaDisableApi = "/mfa_disable.php";
+  static const String firebaseCustomTokenApi = "/firebase_custom_token.php";
 
   // Legacy alias for backwards compatibility
   static String get oneSignel => oneSignelKey;

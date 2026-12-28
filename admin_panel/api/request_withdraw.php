@@ -1,74 +1,102 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-require dirname( dirname(__FILE__) ).'/inc/Gomeet.php';
-require_once dirname( dirname(__FILE__) ).'/inc/SessionAuth.php';
+<?php
+/**
+ * Coin Withdrawal Request Endpoint — Hardened with prepared statements,
+ * positive amount checks, and `SELECT ... FOR UPDATE` race-condition protection.
+ */
+require dirname(dirname(__FILE__)) . '/inc/Connection.php';
+require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
+
 header('Content-Type: application/json; charset=utf-8');
-$data = json_decode(file_get_contents('php://input'), true);
-if (!is_array($data)) { $data = array(); }
-$data['uid'] = (string)lc_require_authenticated_uid($dating, $data['uid'] ?? null);
-if($data['uid'] == ''  or $data['r_type'] == '')
-{
-    $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went Wrong!");
+
+$data = lc_request_json();
+$uid = (int)lc_require_authenticated_uid($dating, $data['uid'] ?? null);
+$rType = trim(strip_tags((string)($data['r_type'] ?? '')));
+$coinVal = isset($data['coin']) && is_numeric($data['coin']) ? (int)$data['coin'] : 0;
+
+if ($rType === '' || $coinVal <= 0) {
+    lc_json_response(400, false, 'Valid payout method and positive coin amount are required.');
 }
-else
-{
-	$uid = $data['uid'];
-	$coin_val = $data['coin'];
-	$r_type = $data['r_type'];
-	$acc_number = $data['acc_number'];
-	$bank_name = $data['bank_name'];
-	$acc_name = $data['acc_name'];
-	$ifsc_code = $data['ifsc_code'];
-	$upi_id = $data['upi_id'];
-	$paypal_id = $data['paypal_id'];
-	$coinprice = $set['coin_amt'];
-	$coin_amt = $coin_val * $coinprice;
-	$coin = $dating->query("select coin from tbl_user where id=".$uid."")->fetch_assoc();
-	$cointotal = empty($coin['coin']) ? "0" : $coin['coin'];
-            
-				
-				
-				 
-				 
-				 
-				 
-				 if(floatval($coin_val) > floatval($cointotal))
-				 {
-					 $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"You can't Withdraw Above Your Coin Received!!"); 
-				 }
-				 else if(floatval($coin_val) < floatval($set['coin_limit']))
-				 {
-					$returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"You can't Withdraw Below Limit Required Coin!!".$set['coin_limit']);  
-				 }
-				 else 
-				 {
-					 
-					 $vp = $dating->query("select * from tbl_user where id=".$uid."")->fetch_assoc();
-	 
-  $table="tbl_user";
-  $field = array('coin'=>$vp['coin']-$coin_val);
-  $where = "where id=".$uid."";
-$h = new Gomeet($dating);
-	  $check = $h->datingupdateData_Api($field,$table,$where);
-	  
-	  $timestamps    = date("Y-m-d");
-	   $table="coin_report";
-  $field_values=array("uid","message","status","amt","tdate");
-  $data_values=array("$uid",'Coin Balance Withdraw!!','Debit',"$coin_val","$timestamps");
-   
-      $h = new Gomeet($dating);
-	  $checks = $h->datinginsertdata_Api($field_values,$data_values,$table);
-	  
-					 $timestamp = date("Y-m-d H:i:s");
-					 $table="payout_setting";
-  $field_values=array("uid","amt","status","r_date","r_type","acc_number","bank_name","acc_name","ifsc_code","upi_id","paypal_id","coin");
-  $data_values=array("$uid","$coin_amt","pending","$timestamp","$r_type","$acc_number","$bank_name","$acc_name","$ifsc_code","$upi_id","$paypal_id","$coin_val");
-  
-      $h = new Gomeet($dating);
-	  $check = $h->datinginsertdata_Api($field_values,$data_values,$table);
-	  $returnArr = array("ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Withdraw Request Submit Successfully!!");
-				 
+
+$allowedTypes = array('UPI', 'BANK Transfer', 'Paypal');
+if (!in_array($rType, $allowedTypes, true)) {
+    lc_json_response(422, false, 'Unsupported payout method.');
 }
+
+$accNumber = substr(trim(strip_tags((string)($data['acc_number'] ?? ''))), 0, 64);
+$bankName = substr(trim(strip_tags((string)($data['bank_name'] ?? ''))), 0, 120);
+$accName = substr(trim(strip_tags((string)($data['acc_name'] ?? ''))), 0, 120);
+$ifscCode = substr(trim(strip_tags((string)($data['ifsc_code'] ?? ''))), 0, 32);
+$upiId = substr(trim(strip_tags((string)($data['upi_id'] ?? ''))), 0, 120);
+$paypalId = substr(trim(strip_tags((string)($data['paypal_id'] ?? ''))), 0, 120);
+
+if ($rType === 'UPI' && $upiId === '') {
+    lc_json_response(422, false, 'Please provide a valid UPI ID.');
 }
-echo json_encode($returnArr);
-?>
+if ($rType === 'Paypal' && $paypalId === '') {
+    lc_json_response(422, false, 'Please provide a valid PayPal email/ID.');
+}
+if ($rType === 'BANK Transfer' && ($accNumber === '' || $bankName === '' || $accName === '' || $ifscCode === '')) {
+    lc_json_response(422, false, 'Please fill in all bank account details.');
+}
+
+$coinLimit = max(1, (int)($set['coin_limit'] ?? 1000));
+$coinPrice = max(0.0, (float)($set['coin_amt'] ?? 0));
+if ($coinVal < $coinLimit) {
+    lc_json_response(422, false, 'Minimum withdrawal required is ' . $coinLimit . ' coins.');
+}
+
+$payoutAmt = round($coinVal * $coinPrice, 2);
+$today = gmdate('Y-m-d');
+$timestamp = gmdate('Y-m-d H:i:s');
+
+$dating->begin_transaction();
+try {
+    $lockStmt = $dating->prepare('SELECT coin FROM tbl_user WHERE id = ? AND status = 1 FOR UPDATE');
+    $lockStmt->bind_param('i', $uid);
+    $lockStmt->execute();
+    $user = $lockStmt->get_result()->fetch_assoc();
+    $lockStmt->close();
+
+    if (!$user) {
+        $dating->rollback();
+        lc_json_response(404, false, 'User account not found.');
+    }
+
+    $currentCoins = (int)$user['coin'];
+    if ($coinVal > $currentCoins) {
+        $dating->rollback();
+        lc_json_response(422, false, "You can't withdraw more coins than your current balance.");
+    }
+
+    $remainingCoins = $currentCoins - $coinVal;
+
+    $upd = lc_statement($dating, 'UPDATE tbl_user SET coin = ? WHERE id = ?', 'ii', array($remainingCoins, $uid));
+    $upd->close();
+
+    $cRep = lc_statement(
+        $dating,
+        'INSERT INTO coin_report (uid, message, status, amt, tdate) VALUES (?, ?, ?, ?, ?)',
+        'issis',
+        array($uid, 'Coin Balance Withdraw!!', 'Debit', $coinVal, $today)
+    );
+    $cRep->close();
+
+    $pStmt = lc_statement(
+        $dating,
+        'INSERT INTO payout_setting (uid, amt, status, r_date, r_type, acc_number, bank_name, acc_name, ifsc_code, upi_id, paypal_id, coin)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'idsssssssssi',
+        array($uid, $payoutAmt, 'pending', $timestamp, $rType, $accNumber, $bankName, $accName, $ifscCode, $upiId, $paypalId, $coinVal)
+    );
+    $pStmt->close();
+
+    $dating->commit();
+    lc_json_response(200, true, 'Withdraw Request Submit Successfully!!', array(
+        'coin' => (string)$remainingCoins,
+        'amt' => (string)$payoutAmt,
+    ));
+} catch (Throwable $e) {
+    $dating->rollback();
+    error_log('request_withdraw.php error: ' . $e->getMessage());
+    lc_json_response(500, false, 'Unable to submit withdrawal request right now.');
+}

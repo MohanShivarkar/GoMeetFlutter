@@ -18,6 +18,7 @@ import 'package:dating/presentation/screens/splash_bording/recover_email.dart';
 import 'package:dating/presentation/screens/splash_bording/splash_screen.dart';
 import 'package:dating/presentation/screens/other/profileScreen/faqpage.dart';
 import 'package:dating/presentation/screens/other/profileScreen/profile_page.dart';
+import 'package:dating/presentation/screens/other/profileScreen/two_factor_auth_screen.dart';
 import 'package:flutter/cupertino.dart';
 
 class Routes {
@@ -84,6 +85,10 @@ class Routes {
 
       case FaqPage.faqRoute:
         return CupertinoPageRoute(builder: (context) => const FaqPage());
+
+      case TwoFactorAuthScreen.routeName:
+        return CupertinoPageRoute(
+            builder: (context) => const TwoFactorAuthScreen());
 
       default:
         return null;

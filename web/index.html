@@ -25,6 +25,12 @@
   <meta name="theme-color" content="#FF4458">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
+  <!-- Preconnect / DNS Prefetch for critical external origins -->
+  <link rel="dns-prefetch" href="https://firestore.googleapis.com">
+  <link rel="dns-prefetch" href="https://checkout.razorpay.com">
+  <link rel="dns-prefetch" href="https://download.agora.io">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -172,13 +178,13 @@
   </script>
 </head>
 <body>
-  <!-- Agora WebRTC SDK & Calling Bridge -->
-  <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.20.0.js"></script>
-  <script src="agora_web_helper.js?v=20261220_1950"></script>
-  <script src="chat_media_helper.js"></script>
+  <!-- Agora WebRTC SDK & Calling Bridge (deferred so first paint is never blocked) -->
+  <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.20.0.js" defer></script>
+  <script src="agora_web_helper.js?v=20261220_1950" defer></script>
+  <script src="chat_media_helper.js" defer></script>
   <!-- Razorpay Checkout SDK & Web Bridge -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
-  <script src="razorpay_web_helper.js?v=20261228_1730"></script>
+  <script src="razorpay_web_helper.js?v=20261228_1730" defer></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

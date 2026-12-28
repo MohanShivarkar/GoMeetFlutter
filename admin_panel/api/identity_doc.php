@@ -1,35 +1,72 @@
-<?php 
+<?php
+/**
+ * Identity Document Upload — Hardened with magic-byte image validation,
+ * 5 MB size cap, prepared statements, and password-stripped response.
+ */
 require dirname(dirname(__FILE__)) . '/inc/Connection.php';
-require dirname(dirname(__FILE__)) . '/inc/Gomeet.php';
 require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
+
 header('Content-Type: application/json; charset=utf-8');
-$data = json_decode(file_get_contents('php://input'), true);
-if (!is_array($data)) { $data = array(); }
-$data['uid'] = (string)lc_require_authenticated_uid($dating, $data['uid'] ?? null);
 
-if($data['uid'] == '' or $data['img'] == '')
-{
- $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went Wrong!");    
-}
-else
-{
- $uid =  $dating->real_escape_string($data['uid']);
- $img = $data['img'];
- $img = str_replace('data:image/png;base64,', '', $img);
-$img = str_replace(' ', '+', $img);
-$data = base64_decode($img);
-$path = 'images/profile/'.uniqid().'.png';
-$fname = dirname( dirname(__FILE__) ).'/'.$path;
+$data = lc_request_json();
+$uid = (int)lc_require_authenticated_uid($dating, $data['uid'] ?? null);
+$rawImg = trim((string)($data['img'] ?? ''));
 
-file_put_contents($fname, $data);
- 
- $table="tbl_user";
-  $field = array('identity_picture'=>$path,'is_verify'=>1);
-  $where = "where id=".$uid."";
-  $h = new Gomeet($dating);
-	  $check = $h->datingupdateData_Api($field,$table,$where);
-	  $c = $dating->query("select * from tbl_user where id=".$uid."")->fetch_assoc();
- $returnArr = array("UserLogin"=>$c,"ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Identity Document Upload Successfully!!");
+if ($rawImg === '') {
+    lc_json_response(422, false, 'Identity document image is required.');
 }
-echo  json_encode($returnArr);
-?>
+
+$cleaned = preg_replace('#^data:image/[a-zA-Z0-9.+-]+;base64,#', '', $rawImg);
+$cleaned = str_replace(' ', '+', $cleaned);
+$bytes = base64_decode($cleaned, true);
+
+if ($bytes === false || strlen($bytes) < 16) {
+    lc_json_response(422, false, 'Invalid image encoding.');
+}
+if (strlen($bytes) > 5 * 1024 * 1024) {
+    lc_json_response(413, false, 'Identity image must be 5 MB or smaller.');
+}
+
+// Validate magic bytes (JPEG, PNG, or WebP only)
+$ext = null;
+if (substr($bytes, 0, 3) === "\xFF\xD8\xFF") {
+    $ext = 'jpg';
+} elseif (substr($bytes, 0, 8) === "\x89PNG\r\n\x1A\n") {
+    $ext = 'png';
+} elseif (strlen($bytes) >= 12 && substr($bytes, 0, 4) === 'RIFF' && substr($bytes, 8, 4) === 'WEBP') {
+    $ext = 'webp';
+}
+
+if ($ext === null) {
+    lc_json_response(422, false, 'Only JPEG, PNG, or WebP identity images are allowed.');
+}
+
+$dir = dirname(dirname(__FILE__)) . '/images/profile';
+if (!is_dir($dir)) {
+    @mkdir($dir, 0755, true);
+}
+
+$filename = 'id_' . $uid . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+$relativePath = 'images/profile/' . $filename;
+$fullPath = $dir . '/' . $filename;
+
+if (@file_put_contents($fullPath, $bytes) === false) {
+    lc_json_response(500, false, 'Unable to store identity document right now.');
+}
+
+$upd = lc_statement(
+    $dating,
+    'UPDATE tbl_user SET identity_picture = ?, is_verify = 1 WHERE id = ? AND status = 1',
+    'si',
+    array($relativePath, $uid)
+);
+$upd->close();
+
+$user = lc_row($dating, 'SELECT * FROM tbl_user WHERE id = ? LIMIT 1', 'i', array($uid));
+
+echo json_encode(array(
+    'UserLogin' => lc_sanitize_user_for_client($user),
+    'ResponseCode' => '200',
+    'Result' => 'true',
+    'ResponseMsg' => 'Identity Document Upload Successfully!!',
+));

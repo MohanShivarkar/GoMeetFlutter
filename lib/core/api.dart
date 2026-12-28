@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dating/core/config.dart';
+import 'package:dating/core/error_tracker.dart';
 import 'package:dating/data/localdatabase.dart';
 import 'package:dating/main.dart';
 import 'package:dating/presentation/screens/splash_bording/auth_screen.dart';
@@ -21,6 +22,9 @@ class Api {
     Config.mobileCheck,
     Config.forgetPassword,
     Config.logoutApi,
+    Config.mfaVerifyApi,
+    Config.featureFlagsApi,
+    Config.healthApi,
   };
 
   Api() {
@@ -32,6 +36,8 @@ class Api {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          options.headers['X-Request-Id'] =
+              ErrorTracker.instance.generateCorrelationId();
           try {
             final token = await Preferences.getAuthToken();
             if (token != null && token.isNotEmpty) {
@@ -44,6 +50,25 @@ class Api {
         onError: (error, handler) async {
           if (_isSessionExpiredResponse(error)) {
             unawaited(_handleSessionExpired());
+          } else {
+            final status = error.response?.statusCode ?? 0;
+            if (status >= 500 ||
+                error.type == DioExceptionType.connectionTimeout ||
+                error.type == DioExceptionType.receiveTimeout ||
+                error.type == DioExceptionType.connectionError) {
+              ErrorTracker.instance.captureError(
+                error.message ?? error.type.name,
+                error.stackTrace,
+                source: 'api_http',
+                correlationId:
+                    error.requestOptions.headers['X-Request-Id']?.toString(),
+                context: {
+                  'method': error.requestOptions.method,
+                  'path': error.requestOptions.path,
+                  'status_code': status,
+                },
+              );
+            }
           }
           handler.next(error);
         },

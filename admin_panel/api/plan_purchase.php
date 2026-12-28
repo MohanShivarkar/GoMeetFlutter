@@ -1,129 +1,124 @@
 <?php
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-require dirname( dirname(__FILE__) ).'/inc/Gomeet.php';
-require_once dirname( dirname(__FILE__) ).'/inc/SessionAuth.php';
+/**
+ * Plan Purchase Endpoint — Hardened against forged client payment callbacks.
+ *
+ * - Free plans (`amt <= 0`) can be activated directly with prepared statements.
+ * - Paid plans (`amt > 0`) REQUIRE a server-verified `status = 'paid'` record
+ *   in `tbl_razorpay_orders` matching the authenticated user, plan ID, and
+ *   transaction ID (or must be fulfilled via `/api/razorpay_verify_payment.php`).
+ */
+require dirname(dirname(__FILE__)) . '/inc/Connection.php';
+require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
+require_once dirname(dirname(__FILE__)) . '/inc/RazorpayHelper.php';
+
 header('Content-Type: application/json; charset=utf-8');
-$data = json_decode(file_get_contents('php://input'), true);
-if (!is_array($data)) { $data = array(); }
-$data['uid'] = (string)lc_require_authenticated_uid($dating, $data['uid'] ?? null);
 
-if ($data['uid'] == '' or $data['plan_id'] == '' or $data['transaction_id'] == '' or $data['pname'] == '') {
-    $returnArr = array(
-        "ResponseCode" => "401",
-        "Result" => "false",
-        "ResponseMsg" => "Something Went Wrong!"
+$data = lc_request_json();
+$uid = (int)lc_require_authenticated_uid($dating, $data['uid'] ?? null);
+$planId = isset($data['plan_id']) && is_numeric($data['plan_id']) ? (int)$data['plan_id'] : 0;
+$transactionId = trim((string)($data['transaction_id'] ?? ''));
+$pname = trim((string)($data['pname'] ?? ''));
+$pMethodId = isset($data['p_method_id']) && is_numeric($data['p_method_id']) ? (int)$data['p_method_id'] : 0;
+
+if ($planId <= 0 || $pname === '') {
+    lc_json_response(400, false, 'Valid plan_id and payment method name are required.');
+}
+
+$plan = lc_row(
+    $dating,
+    'SELECT id, title, amt, day_limit, description, status FROM tbl_plan WHERE id = ? AND status = 1 LIMIT 1',
+    'i',
+    array($planId)
+);
+
+if (!$plan) {
+    lc_json_response(404, false, 'Selected plan was not found or is inactive.');
+}
+
+$planAmt = round((float)$plan['amt'], 2);
+
+if ($planAmt > 0.0) {
+    if ($transactionId === '') {
+        lc_json_response(
+            403,
+            false,
+            'Paid plans require server-verified payment confirmation.',
+            array('code' => 'PAYMENT_VERIFICATION_REQUIRED')
+        );
+    }
+
+    lc_razorpay_ensure_table($dating);
+    $verifiedOrder = lc_row(
+        $dating,
+        "SELECT id, order_id, payment_id, status FROM tbl_razorpay_orders
+         WHERE uid = ? AND purpose = 'plan' AND reference_id = ? AND payment_id = ? AND status = 'paid'
+         LIMIT 1",
+        'iis',
+        array($uid, $planId, $transactionId)
     );
-} else {
-	$plan_id = $data['plan_id'];
-	$transaction_id = $data['transaction_id'];
-	$uid = $data['uid'];
-	$pname = $data['pname'];
-	$p_method_id = $data['p_method_id'];
-	$fetch = $dating->query("select * from tbl_plan where id=".$plan_id."")->fetch_assoc();
-	
-	 $datetime    = date("Y-m-d H:i:s");
-	 $current_date = date("Y-m-d");
-	 $till_date = date("Y-m-d", strtotime("+ ".$fetch['day_limit']." day"));
-	$title = "Plan Purchase Successfully";
-	$description = "".$fetch['title']." Plan Purchase From ".$current_date." To ".$till_date.". Payment Gateway Name: ".$pname." Transaction Id: ".$transaction_id."";
-	$table        = "tbl_notification";
-	$field_values = array(
-                    "uid",
-                    "datetime",
-                    "title",
-                    "description"
-                );
-                $data_values  = array(
-                    "$uid",
-                    "$datetime",
-                    "$title",
-                    "$description"
-                );
-				$h = new Gomeet($dating);
-                $check = $h->datinginsertdata_Api($field_values, $data_values, $table);
-				
-				
-	 
-	 $titles = $fetch['title'];
-	 $amount = $fetch['amt'];
-	 $day = $fetch['day_limit'];
-	 $plan_description = $fetch['description'];
-	 $table        = "plan_purchase_history";
-	$field_values = array(
-                    "uid",
-                    "plan_id",
-                    "p_name",
-                    "t_date",
-					"amount",
-					"day",
-					"plan_title",
-					"plan_description",
-					"expire_date",
-					"start_date",
-					"trans_id",
-					"p_method_id"
-					
-                );
-                $data_values  = array(
-                    "$uid",
-                    "$plan_id",
-                    "$pname",
-                    "$datetime",
-					"$amount",
-					"$day",
-					"$titles",
-					"$plan_description",
-					"$till_date",
-					"$current_date",
-					"$transaction_id",
-					"$p_method_id"
-                );
-				$h = new Gomeet($dating);
-                $history_id = $h->datinginsertdata_Api_Id($field_values, $data_values, $table);
-				
-				
-				$table="tbl_user";
-  $field = array('plan_start_date'=>$current_date,'plan_end_date'=>$till_date,'plan_id'=>$plan_id,'is_subscribe'=>'1','history_id'=>$history_id);
-  $where = "where id=".$uid."";
-$h = new Gomeet($dating);
-	 $check = $h->datingupdateData_Api($field,$table,$where);
-	 
-	 
-	 $udata = $dating->query("select * from tbl_user where id=".$uid."")->fetch_assoc();
-$name = $udata['name'];
-$content = array(
-       "en" => $name.', Plan Successfully Purchased.'
-   );
-$heading = array(
-   "en" => "Plan Purchased!!"
-);
 
-$fields = array(
-'app_id' => $set['one_key'],
-'included_segments' =>  array("Active Users"),
-'filters' => array(array('field' => 'tag', 'key' => 'user_id', 'relation' => '=', 'value' => $uid)),
-'contents' => $content,
-'headings' => $heading
-);
+    if (!$verifiedOrder) {
+        lc_json_response(
+            403,
+            false,
+            'Unverified payment transaction. Please complete checkout through Razorpay.',
+            array('code' => 'PAYMENT_VERIFICATION_REQUIRED')
+        );
+    }
 
-$fields = json_encode($fields);
+    // Already verified and fulfilled atomically by razorpay_verify_payment.php / webhook.
+    lc_json_response(200, true, 'Plan Purchase Successfully!', array(
+        'plan_id' => (string)$planId,
+        'transaction_id' => $transactionId,
+    ));
+}
 
- 
-$ch = curl_init();
-curl_setopt($ch, CURLOPT_URL, "https://onesignal.com/api/v1/notifications");
-curl_setopt($ch, CURLOPT_HTTPHEADER, 
-array('Content-Type: application/json; charset=utf-8',
-'Authorization: Basic '.$set['one_hash']));
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, TRUE);
-curl_setopt($ch, CURLOPT_HEADER, FALSE);
-curl_setopt($ch, CURLOPT_POST, TRUE);
-curl_setopt($ch, CURLOPT_POSTFIELDS, $fields);
-curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, FALSE);
- 
-$response = curl_exec($ch);
-curl_close($ch);
+// Genuinely free plan (`amt <= 0`): activate inside a transaction with prepared statements.
+$datetime = gmdate('Y-m-d H:i:s');
+$currentDate = gmdate('Y-m-d');
+$dayLimit = max(1, (int)($plan['day_limit'] ?? 30));
+$tillDate = gmdate('Y-m-d', strtotime('+' . $dayLimit . ' day'));
+$titles = (string)$plan['title'];
+$planDesc = (string)($plan['description'] ?? '');
+$txRef = $transactionId !== '' ? substr($transactionId, 0, 64) : 'FREE_' . $uid . '_' . time();
+$notifTitle = 'Plan Purchased Successfully';
+$notifDesc = $titles . ' Plan active from ' . $currentDate . ' to ' . $tillDate . '.';
 
-	$returnArr = array("ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Plan Purchase Successfully!");
-	}
-echo json_encode($returnArr);
-?>
+$dating->begin_transaction();
+try {
+    $nStmt = lc_statement(
+        $dating,
+        'INSERT INTO tbl_notification (uid, datetime, title, description) VALUES (?, ?, ?, ?)',
+        'isss',
+        array($uid, $datetime, $notifTitle, $notifDesc)
+    );
+    $nStmt->close();
+
+    $hStmt = lc_statement(
+        $dating,
+        'INSERT INTO plan_purchase_history (uid, plan_id, p_name, t_date, amount, day, plan_title, plan_description, expire_date, start_date, trans_id, p_method_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'iissdisssssi',
+        array($uid, $planId, 'Free', $datetime, 0.0, $dayLimit, $titles, $planDesc, $tillDate, $currentDate, $txRef, $pMethodId > 0 ? $pMethodId : 11)
+    );
+    $historyId = (int)$hStmt->insert_id;
+    $hStmt->close();
+
+    $uStmt = lc_statement(
+        $dating,
+        'UPDATE tbl_user SET plan_start_date = ?, plan_end_date = ?, plan_id = ?, is_subscribe = 1, history_id = ? WHERE id = ?',
+        'ssiii',
+        array($currentDate, $tillDate, $planId, $historyId, $uid)
+    );
+    $uStmt->close();
+
+    $dating->commit();
+    lc_json_response(200, true, 'Plan Purchase Successfully!', array(
+        'plan_id' => (string)$planId,
+        'expire_date' => $tillDate,
+    ));
+} catch (Throwable $e) {
+    $dating->rollback();
+    error_log('plan_purchase.php error: ' . $e->getMessage());
+    lc_json_response(500, false, 'Unable to activate plan right now.');
+}

@@ -1,54 +1,29 @@
-<?php 
-require dirname( dirname(__FILE__) ).'/inc/Connection.php';
-require_once dirname( dirname(__FILE__) ).'/inc/SessionAuth.php';
+<?php
+require dirname(dirname(__FILE__)) . '/inc/Connection.php';
+require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
 
 header('Content-Type: application/json; charset=utf-8');
-$data = json_decode(file_get_contents('php://input'), true);
-if (!is_array($data)) { $data = array(); }
-$data['uid'] = (string)lc_require_authenticated_uid($dating, $data['uid'] ?? null);
-if($data['uid'] == '')
-{
-    
-    $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Something Went Wrong!");
-}
-else
-{
-    
-$uid =  strip_tags(mysqli_real_escape_string($dating,$data['uid']));
-$checkimei = mysqli_num_rows(mysqli_query($dating,"select * from tbl_user where  `id`=".$uid.""));
+header('Cache-Control: private, no-store');
 
-if($checkimei != 0)
-    {
-		$wallet = $dating->query("select * from tbl_user where id=".$uid."")->fetch_assoc();
-		
-       $sel = $dating->query("select message,status,amt from wallet_report where uid=".$uid." order by id desc");
-$myarray = array();
-$l=0;
-$k=0;
-$p = array();
-while($row = $sel->fetch_assoc())
-{
-	if($row['status'] == 'Credit')
-	{
-	$l = $l + $row['amt'];	
-	}
-	else 
-	{
-		$k = $k + $row['amt'];
-	}
-	$p['message'] = $row['message'];
-	$p['status'] = $row['status'];
-	$p['amt'] = $row['amt'];
-	
-	$myarray[] = $p;
-}
-    $returnArr = array("Walletitem"=>$myarray,"wallet"=>$wallet['wallet'],"ResponseCode"=>"200","Result"=>"true","ResponseMsg"=>"Wallet Report Get Successfully!");
-	}
-    else
-    {
-      $returnArr = array("ResponseCode"=>"401","Result"=>"false","ResponseMsg"=>"Request To Update Own Device!!!!");  
-    }
-    
+$data = lc_request_json();
+$uid = (int)lc_require_authenticated_uid($dating, $data['uid'] ?? null);
+
+$user = lc_row($dating, 'SELECT wallet FROM tbl_user WHERE id = ? AND status = 1 LIMIT 1', 'i', array($uid));
+if (!$user) {
+    lc_json_response(404, false, 'User account not found.');
 }
 
-echo json_encode($returnArr);
+$rows = lc_rows(
+    $dating,
+    'SELECT message, status, amt FROM wallet_report WHERE uid = ? ORDER BY id DESC LIMIT 200',
+    'i',
+    array($uid)
+);
+
+echo json_encode(array(
+    'Walletitem' => $rows,
+    'wallet' => (string)($user['wallet'] ?? '0'),
+    'ResponseCode' => '200',
+    'Result' => 'true',
+    'ResponseMsg' => 'Wallet Report Get Successfully!',
+));

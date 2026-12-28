@@ -381,25 +381,22 @@ class OnbordingCubit extends Cubit<OnbordingState> {
         response.data,
         fallback: 'Invalid Email/Mobile No or Password!!!',
       );
+      if (result.data["mfa_required"] == true &&
+          (result.data["challenge_id"]?.toString().isNotEmpty ?? false)) {
+        emit(MfaRequiredState(
+          challengeId: result.data["challenge_id"].toString(),
+          expiresInSeconds: int.tryParse(
+                result.data["expires_in_seconds"]?.toString() ?? '300',
+              ) ??
+              300,
+          message: result.message.isNotEmpty
+              ? result.message
+              : 'Enter the 6-digit code from your authenticator app.',
+        ));
+        return;
+      }
       if (result.success && result.data["UserLogin"] is Map) {
-        final login = Map<String, dynamic>.from(result.data["UserLogin"]);
-        await Preferences.saveUserDetails(result.data);
-        final primaryPic = ChatServices.firstProfileImage(
-          (login["other_pic"] ?? login["profile_pic"] ?? "").toString(),
-        );
-        await Provider.of<FirebaseAuthService>(context, listen: false)
-            .singInAndStoreData(
-          email: (login["email"] ?? "").toString(),
-          uid: (login["id"] ?? "").toString(),
-          number: (login["mobile"] ?? "").toString(),
-          name: (login["name"] ?? "").toString(),
-          proPicPath: primaryPic,
-        );
-        emit(CompletSteps());
-        if (!kIsWeb) {
-          OneSignal.User.addTagWithKey("user_id", (login["id"] ?? "").toString());
-          await initPlatformState();
-        }
+        await _completeAuthenticatedLogin(context, result.data);
       } else {
         emit(ErrorState(result.message));
       }
@@ -409,6 +406,66 @@ class OnbordingCubit extends Cubit<OnbordingState> {
         fallback: 'Unable to sign in right now. Please try again.',
       );
       emit(ErrorState(err.message));
+    }
+  }
+
+  Future<bool> verifyMfaChallenge({
+    required String challengeId,
+    required String code,
+    required BuildContext context,
+  }) async {
+    emit(LoadingState());
+    try {
+      final response = await _api.sendRequest.post(
+        "${Config.baseUrlApi}${Config.mfaVerifyApi}",
+        data: {
+          "challenge_id": challengeId.trim(),
+          "code": code.trim(),
+        },
+      );
+      final result = ApiActionResult.fromResponseData(
+        response.data,
+        fallback: 'Invalid two-factor authentication code.',
+      );
+      if (result.success && result.data["UserLogin"] is Map) {
+        await _completeAuthenticatedLogin(context, result.data);
+        return true;
+      }
+      emit(ErrorState(result.message));
+      return false;
+    } catch (e) {
+      final err = ApiActionResult.fromError(
+        e,
+        fallback: 'Unable to verify two-factor code right now.',
+      );
+      emit(ErrorState(err.message));
+      return false;
+    }
+  }
+
+  Future<void> _completeAuthenticatedLogin(
+    BuildContext context,
+    Map<String, dynamic> payload,
+  ) async {
+    final login = Map<String, dynamic>.from(payload["UserLogin"]);
+    await Preferences.saveUserDetails(payload);
+    final primaryPic = ChatServices.firstProfileImage(
+      (login["other_pic"] ?? login["profile_pic"] ?? "").toString(),
+    );
+    if (context.mounted) {
+      await Provider.of<FirebaseAuthService>(context, listen: false)
+          .singInAndStoreData(
+        email: (login["email"] ?? "").toString(),
+        uid: (login["id"] ?? "").toString(),
+        number: (login["mobile"] ?? "").toString(),
+        name: (login["name"] ?? "").toString(),
+        proPicPath: primaryPic,
+      );
+    }
+    emit(CompletSteps());
+    if (!kIsWeb) {
+      OneSignal.User.addTagWithKey("user_id", (login["id"] ?? "").toString());
+      await initPlatformState();
     }
   }
 
