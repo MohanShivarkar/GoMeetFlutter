@@ -1272,114 +1272,155 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                                     showDialog<String>(
                                       barrierDismissible: true,
                                       context: context,
-                                      builder: (BuildContext context) => AlertDialog(
-                                        elevation: 0,
-                                        insetPadding: const EdgeInsets.only(left: 10,right: 10),
-                                        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(20),
-                                        ),
-                                        title: Column(
-                                          children: [
-                                            Align(
-                                              alignment: Alignment.topRight,
-                                              child: IconButton(
-                                                tooltip: 'Close',
-                                                padding: EdgeInsets.zero,
-                                                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                                icon: const Icon(Icons.close_rounded),
-                                                onPressed: () => Navigator.pop(context),
+                                      builder: (BuildContext dialogCtx) {
+                                        final isDark = Theme.of(dialogCtx).brightness == Brightness.dark;
+                                        final dividerCol = Theme.of(dialogCtx).dividerColor.withOpacity(0.35);
+                                        return Dialog(
+                                          elevation: 0,
+                                          insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+                                          backgroundColor: Theme.of(dialogCtx).scaffoldBackgroundColor,
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                                          child: ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxWidth: 400,
+                                              maxHeight: MediaQuery.of(dialogCtx).size.height * 0.82,
+                                            ),
+                                            child: SingleChildScrollView(
+                                              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      const SizedBox(width: 32),
+                                                      Expanded(
+                                                        child: Text(
+                                                          'Block ${widget.resiverUseremail}?',
+                                                          textAlign: TextAlign.center,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow.ellipsis,
+                                                          style: Theme.of(dialogCtx).textTheme.headlineSmall?.copyWith(fontSize: 20, fontWeight: FontWeight.w700),
+                                                        ),
+                                                      ),
+                                                      IconButton(
+                                                        tooltip: 'Close',
+                                                        padding: EdgeInsets.zero,
+                                                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                                        icon: const Icon(Icons.close_rounded, size: 22),
+                                                        onPressed: () => Navigator.pop(dialogCtx),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  SizedBox(
+                                                    height: 110,
+                                                    width: 110,
+                                                    child: Lottie.asset('assets/lottie/block.json', fit: BoxFit.contain),
+                                                  ),
+                                                  const SizedBox(height: 8),
+                                                  Text(
+                                                    "Don't worry — we won't notify ${widget.resiverUseremail}.",
+                                                    style: Theme.of(dialogCtx).textTheme.bodySmall,
+                                                    textAlign: TextAlign.center,
+                                                  ),
+                                                  const SizedBox(height: 14),
+                                                  Container(
+                                                    padding: const EdgeInsets.all(14),
+                                                    decoration: BoxDecoration(
+                                                      color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.03),
+                                                      borderRadius: BorderRadius.circular(16),
+                                                      border: Border.all(color: dividerCol),
+                                                    ),
+                                                    child: Column(
+                                                      children: [
+                                                        Row(
+                                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                                          children: [
+                                                            Icon(Icons.visibility_off_outlined, color: AppColors.appColor, size: 20),
+                                                            const SizedBox(width: 10),
+                                                            Expanded(child: Text(AppLocalizations.of(dialogCtx)?.translate("They will not be able to find your profile and send you messages.") ?? "They will not be able to find your profile and send you messages.", style: Theme.of(dialogCtx).textTheme.bodySmall)),
+                                                          ],
+                                                        ),
+                                                        const SizedBox(height: 10),
+                                                        Row(
+                                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                                          children: [
+                                                            Icon(Icons.notifications_off_outlined, color: AppColors.appColor, size: 20),
+                                                            const SizedBox(width: 10),
+                                                            Expanded(child: Text(AppLocalizations.of(dialogCtx)?.translate("They will not be notified if you block them.") ?? "They will not be notified if you block them.", style: Theme.of(dialogCtx).textTheme.bodySmall)),
+                                                          ],
+                                                        ),
+                                                        const SizedBox(height: 10),
+                                                        Row(
+                                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                                          children: [
+                                                            Icon(Icons.settings_outlined, color: AppColors.appColor, size: 20),
+                                                            const SizedBox(width: 10),
+                                                            Expanded(child: Text(AppLocalizations.of(dialogCtx)?.translate("You can unblock them anytime in Settings.") ?? "You can unblock them anytime in Settings.", style: Theme.of(dialogCtx).textTheme.bodySmall)),
+                                                          ],
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 20),
+                                                  Row(
+                                                    children: [
+                                                      Expanded(
+                                                        child: SizedBox(
+                                                          height: 46,
+                                                          child: OutlinedButton(
+                                                            onPressed: () => Navigator.pop(dialogCtx),
+                                                            style: OutlinedButton.styleFrom(
+                                                              side: BorderSide(color: AppColors.appColor),
+                                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                                                            ),
+                                                            child: Text(AppLocalizations.of(dialogCtx)?.translate("Cancel") ?? "Cancel", style: TextStyle(color: AppColors.appColor, fontWeight: FontWeight.w600)),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 10),
+                                                      Expanded(
+                                                        child: SizedBox(
+                                                          height: 46,
+                                                          child: ElevatedButton(
+                                                            onPressed: () {
+                                                              Navigator.pop(dialogCtx);
+                                                              detailProvider.profileblockApi(context: this.context, profileblock: widget.resiverUserId).then((blocked) async {
+                                                                if (!blocked || !mounted) return;
+                                                                await chattingProvider.getblockklisttApi(this.context);
+                                                                if (!mounted) return;
+                                                                WidgetsBinding.instance.addPostFrameCallback((_) {
+                                                                  if (!mounted) return;
+                                                                  final nav = Navigator.of(this.context);
+                                                                  if (nav.canPop()) {
+                                                                    nav.popUntil((route) => route.isFirst);
+                                                                  } else {
+                                                                    nav.pushAndRemoveUntil(
+                                                                      MaterialPageRoute(builder: (_) => const BottomBar()),
+                                                                      (route) => false,
+                                                                    );
+                                                                  }
+                                                                });
+                                                              });
+                                                            },
+                                                            style: ElevatedButton.styleFrom(
+                                                              elevation: 0,
+                                                              backgroundColor: AppColors.appColor,
+                                                              foregroundColor: Colors.white,
+                                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                                                            ),
+                                                            child: Text(AppLocalizations.of(dialogCtx)?.translate("Yes, Block") ?? "Yes, Block", style: const TextStyle(fontWeight: FontWeight.w700)),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
                                               ),
                                             ),
-                                            SizedBox(
-                                              height: 200,
-                                              width: 200,
-                                              child: Lottie.asset('assets/lottie/block.json',fit: BoxFit.cover),
-                                            ),
-                                            Row(
-                                              children: [
-                                                Text(AppLocalizations.of(context)?.translate("Blocking") ?? "Blocking",style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 22),),
-                                                Text(' ${widget.resiverUseremail}',style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 22),),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 12,),
-                                            Text('Please tell us why you are blocking ${widget.resiverUseremail}. Don`t worry we won`t tell them.',style: Theme.of(context).textTheme.bodySmall!,textAlign: TextAlign.center,),
-                                            const SizedBox(height: 10,),
-                                            Divider(color: Colors.grey.withOpacity(0.2)),
-                                            const SizedBox(height: 10,),
-                                            Row(
-                                              mainAxisAlignment: MainAxisAlignment.start,
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Icon(Icons.add_box_sharp,color: AppColors.appColor),
-                                                const SizedBox(width: 10,),
-                                                Flexible(child: Text(AppLocalizations.of(context)?.translate("They will not be able to find your profile and send you messages.") ?? "They will not be able to find your profile and send you messages.",style: Theme.of(context).textTheme.bodySmall!,)),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 10,),
-                                            Row(
-                                              mainAxisAlignment: MainAxisAlignment.start,
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Icon(Icons.notifications_off_outlined,color: AppColors.appColor),
-                                                const SizedBox(width: 10,),
-                                                Flexible(child: Text(AppLocalizations.of(context)?.translate("They will not be notified if you block them.") ?? "They will not be notified if you block them.",style: Theme.of(context).textTheme.bodySmall!,)),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 10,),
-                                            Row(
-                                              mainAxisAlignment: MainAxisAlignment.start,
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Icon(Icons.settings,color: AppColors.appColor),
-                                                const SizedBox(width: 10,),
-                                                Flexible(child: Text(AppLocalizations.of(context)?.translate("You can unblock them anytime in Settings.") ?? "You can unblock them anytime in Settings.",style: Theme.of(context).textTheme.bodySmall!,)),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 30,),
-                                            Row(
-                                              children: [
-                                                Expanded(
-                                                  child: OutlinedButton(
-                                                    onPressed: () {
-                                                      Navigator.pop(context);
-                                                    },
-                                                    style: ButtonStyle(side: MaterialStatePropertyAll(BorderSide(color: AppColors.appColor)),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),backgroundColor: const MaterialStatePropertyAll(Colors.white)),
-                                                    child:  Text(AppLocalizations.of(context)?.translate("Cancel") ?? "Cancel",style: TextStyle(color: AppColors.appColor)),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 5,),
-                                                Expanded(
-                                                  child: ElevatedButton(
-                                                    onPressed: () {
-                                                      Navigator.pop(context);
-                                                      detailProvider.profileblockApi(context: this.context, profileblock: widget.resiverUserId).then((blocked) async {
-                                                        if (!blocked || !mounted) return;
-                                                        await chattingProvider.getblockklisttApi(this.context);
-                                                        if (!mounted) return;
-                                                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                                                          if (!mounted) return;
-                                                          final nav = Navigator.of(this.context);
-                                                          if (nav.canPop()) {
-                                                            nav.popUntil((route) => route.isFirst);
-                                                          } else {
-                                                            nav.pushAndRemoveUntil(
-                                                              MaterialPageRoute(builder: (_) => const BottomBar()),
-                                                              (route) => false,
-                                                            );
-                                                          }
-                                                        });
-                                                      });
-                                                    },
-                                                    style: ButtonStyle(elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),backgroundColor: MaterialStatePropertyAll(AppColors.appColor)),
-                                                    child:  Text(AppLocalizations.of(context)?.translate("Yes, Block") ?? "Yes, Block",style: TextStyle(color: Colors.white)),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      ),
+                                          ),
+                                        );
+                                      },
                                     );
                                   },
                                   child: Row(
@@ -1406,121 +1447,200 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                                 InkWell(
                                   onTap: () {
                                     Navigator.pop(context);
+                                    selectedRadioTile = null;
+                                    rejectmsg = "";
                                     showDialog<String>(
                                       barrierDismissible: true,
                                       context: context,
-                                      builder: (BuildContext context) => StatefulBuilder(builder: (context, setState) {
-                                        return SingleChildScrollView(
-                                          child: AlertDialog(
-                                            elevation: 0,
-                                            insetPadding: const EdgeInsets.only(left: 10,right: 10),
-                                            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius: BorderRadius.circular(20),
+                                      builder: (BuildContext dialogCtx) => StatefulBuilder(builder: (dialogCtx, setDialogState) {
+                                        final isDark = Theme.of(dialogCtx).brightness == Brightness.dark;
+                                        final hasSelection = rejectmsg.trim().isNotEmpty;
+                                        return Dialog(
+                                          elevation: 0,
+                                          insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+                                          backgroundColor: Theme.of(dialogCtx).scaffoldBackgroundColor,
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                                          child: ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxWidth: 420,
+                                              maxHeight: MediaQuery.of(dialogCtx).size.height * 0.82,
                                             ),
-                                            title: Column(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
-                                                Row(
-                                                  children: [
-                                                    Expanded(
-                                                      child: Text(
-                                                        '${AppLocalizations.of(context)?.translate("Reporting") ?? "Reporting"} ${widget.resiverUseremail}',
-                                                        style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 21),
-                                                        overflow: TextOverflow.ellipsis,
+                                                Padding(
+                                                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 10),
+                                                  child: Row(
+                                                    children: [
+                                                      Container(
+                                                        padding: const EdgeInsets.all(8),
+                                                        decoration: BoxDecoration(
+                                                          color: AppColors.appColor.withOpacity(0.12),
+                                                          shape: BoxShape.circle,
+                                                        ),
+                                                        child: Icon(Icons.flag_outlined, color: AppColors.appColor, size: 20),
                                                       ),
-                                                    ),
-                                                    IconButton(
-                                                      tooltip: 'Close',
-                                                      padding: EdgeInsets.zero,
-                                                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                                      icon: const Icon(Icons.close_rounded),
-                                                      onPressed: () => Navigator.pop(context),
-                                                    ),
-                                                  ],
+                                                      const SizedBox(width: 10),
+                                                      Expanded(
+                                                        child: Column(
+                                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                                          children: [
+                                                            Text(
+                                                              'Report ${widget.resiverUseremail}',
+                                                              maxLines: 1,
+                                                              overflow: TextOverflow.ellipsis,
+                                                              style: Theme.of(dialogCtx).textTheme.headlineSmall?.copyWith(fontSize: 19, fontWeight: FontWeight.w700),
+                                                            ),
+                                                            const SizedBox(height: 2),
+                                                            Text(
+                                                              "Your report is anonymous. We won't tell them.",
+                                                              style: Theme.of(dialogCtx).textTheme.bodySmall,
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                      IconButton(
+                                                        tooltip: 'Close',
+                                                        padding: EdgeInsets.zero,
+                                                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                                        icon: const Icon(Icons.close_rounded, size: 22),
+                                                        onPressed: () => Navigator.pop(dialogCtx),
+                                                      ),
+                                                    ],
+                                                  ),
                                                 ),
-                                                const SizedBox(height: 12,),
-                                                Text('Please tell us why you are reporting ${widget.resiverUseremail}. Don`t worry we won`t tell them.',style: Theme.of(context).textTheme.bodySmall!,textAlign: TextAlign.center,),
-                                                const SizedBox(height: 10,),
-                                                Text(AppLocalizations.of(context)?.translate("Why did you report this user?") ?? "Why did you report this user?",style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 18)),
-                                                const SizedBox(height: 10,),
-                                                SizedBox(
-                                                  height: 570,
-                                                  width: MediaQuery.of(context).size.width,
-                                                  child: ListView.builder(
-                                                    itemCount: cancelList.length,
+                                                Divider(height: 1, color: Theme.of(dialogCtx).dividerColor.withOpacity(0.35)),
+                                                Padding(
+                                                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                                                  child: Text(
+                                                    AppLocalizations.of(dialogCtx)?.translate("Why did you report this user?") ?? "Why are you reporting this user?",
+                                                    style: Theme.of(dialogCtx).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                                                  ),
+                                                ),
+                                                Flexible(
+                                                  child: ListView.separated(
+                                                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
                                                     shrinkWrap: true,
-                                                    physics: const NeverScrollableScrollPhysics(),
+                                                    itemCount: cancelList.length,
+                                                    separatorBuilder: (_, __) => const SizedBox(height: 6),
                                                     itemBuilder: (ctx, i) {
-                                                      return Transform.translate(
-                                                        offset: const Offset(-10, 0),
-                                                        child: RadioListTile(
-                                                          contentPadding: EdgeInsets.zero,
-                                                          dense: true,
-                                                          value: i,
-                                                          fillColor:  MaterialStatePropertyAll(AppColors.appColor),
-                                                          activeColor: AppColors.appColor,
-                                                          tileColor: AppColors.appColor,
-                                                          selected: true,
-                                                          groupValue: selectedRadioTile,
-                                                          title: Text(AppLocalizations.of(context)?.translate("${cancelList[i]["title"]}") ?? "${cancelList[i]["title"]}", style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontSize: 16),),
-                                                          onChanged: (val) {
-                                                            setState(() {});
-                                                            selectedRadioTile = val;
+                                                      final isSelected = selectedRadioTile == i;
+                                                      final label = AppLocalizations.of(dialogCtx)?.translate("${cancelList[i]["title"]}") ?? "${cancelList[i]["title"]}";
+                                                      return InkWell(
+                                                        borderRadius: BorderRadius.circular(12),
+                                                        onTap: () {
+                                                          setDialogState(() {
+                                                            selectedRadioTile = i;
                                                             rejectmsg = cancelList[i]["title"];
-                                                          },
+                                                          });
+                                                        },
+                                                        child: AnimatedContainer(
+                                                          duration: const Duration(milliseconds: 150),
+                                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                                          decoration: BoxDecoration(
+                                                            color: isSelected
+                                                                ? AppColors.appColor.withOpacity(isDark ? 0.18 : 0.08)
+                                                                : (isDark ? Colors.white.withOpacity(0.03) : Colors.black.withOpacity(0.02)),
+                                                            borderRadius: BorderRadius.circular(12),
+                                                            border: Border.all(
+                                                              color: isSelected
+                                                                  ? AppColors.appColor
+                                                                  : Theme.of(dialogCtx).dividerColor.withOpacity(0.35),
+                                                              width: isSelected ? 1.5 : 1,
+                                                            ),
+                                                          ),
+                                                          child: Row(
+                                                            children: [
+                                                              Icon(
+                                                                isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
+                                                                color: isSelected ? AppColors.appColor : Colors.grey,
+                                                                size: 20,
+                                                              ),
+                                                              const SizedBox(width: 10),
+                                                              Expanded(
+                                                                child: Text(
+                                                                  label,
+                                                                  style: Theme.of(dialogCtx).textTheme.bodyMedium?.copyWith(
+                                                                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                                                                      ),
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
                                                         ),
                                                       );
                                                     },
                                                   ),
                                                 ),
-                                                const SizedBox(height: 30,),
-                                                Row(
-                                                  children: [
-                                                    Expanded(
-                                                      child: OutlinedButton(
-                                                        onPressed: () => Navigator.pop(context),
-                                                        style: ButtonStyle(
-                                                          side: MaterialStatePropertyAll(BorderSide(color: AppColors.appColor)),
-                                                          shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),
-                                                        ),
-                                                        child: Text(
-                                                          AppLocalizations.of(context)?.translate("Cancel") ?? "Cancel",
-                                                          style: TextStyle(color: AppColors.appColor),
+                                                Divider(height: 1, color: Theme.of(dialogCtx).dividerColor.withOpacity(0.35)),
+                                                Padding(
+                                                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                                                  child: Row(
+                                                    children: [
+                                                      Expanded(
+                                                        child: SizedBox(
+                                                          height: 46,
+                                                          child: OutlinedButton(
+                                                            onPressed: () => Navigator.pop(dialogCtx),
+                                                            style: OutlinedButton.styleFrom(
+                                                              side: BorderSide(color: AppColors.appColor),
+                                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                                                            ),
+                                                            child: Text(
+                                                              AppLocalizations.of(dialogCtx)?.translate("Cancel") ?? "Cancel",
+                                                              style: TextStyle(color: AppColors.appColor, fontWeight: FontWeight.w600),
+                                                            ),
+                                                          ),
                                                         ),
                                                       ),
-                                                    ),
-                                                    const SizedBox(width: 8),
-                                                    Expanded(
-                                                      child: ElevatedButton(
-                                                        onPressed: () async {
-                                                          Navigator.pop(context);
-                                                          final reported = await detailProvider.profilereportApi(context: this.context, reportid: widget.resiverUserId, comment: rejectmsg, navigateHome: false);
-                                                          if (!reported || !mounted) return;
-                                                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                                                            if (!mounted) return;
-                                                            final nav = Navigator.of(this.context);
-                                                            if (nav.canPop()) {
-                                                              nav.popUntil((route) => route.isFirst);
-                                                            } else {
-                                                              nav.pushAndRemoveUntil(
-                                                                MaterialPageRoute(builder: (_) => const BottomBar()),
-                                                                (route) => false,
-                                                              );
-                                                            }
-                                                          });
-                                                        },
-                                                        style: ButtonStyle(elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),backgroundColor: MaterialStatePropertyAll(AppColors.appColor)),
-                                                        child: Text(AppLocalizations.of(context)?.translate("Continue") ?? "Continue",style: TextStyle(color: Colors.white)),
+                                                      const SizedBox(width: 10),
+                                                      Expanded(
+                                                        child: SizedBox(
+                                                          height: 46,
+                                                          child: ElevatedButton(
+                                                            onPressed: () async {
+                                                              if (!hasSelection) {
+                                                                Fluttertoast.showToast(msg: 'Please select a reason to continue.');
+                                                                return;
+                                                              }
+                                                              Navigator.pop(dialogCtx);
+                                                              final reported = await detailProvider.profilereportApi(context: this.context, reportid: widget.resiverUserId, comment: rejectmsg, navigateHome: false);
+                                                              if (!reported || !mounted) return;
+                                                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                                                if (!mounted) return;
+                                                                final nav = Navigator.of(this.context);
+                                                                if (nav.canPop()) {
+                                                                  nav.popUntil((route) => route.isFirst);
+                                                                } else {
+                                                                  nav.pushAndRemoveUntil(
+                                                                    MaterialPageRoute(builder: (_) => const BottomBar()),
+                                                                    (route) => false,
+                                                                  );
+                                                                }
+                                                              });
+                                                            },
+                                                            style: ElevatedButton.styleFrom(
+                                                              elevation: 0,
+                                                              backgroundColor: hasSelection ? AppColors.appColor : AppColors.appColor.withOpacity(0.45),
+                                                              foregroundColor: Colors.white,
+                                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                                                            ),
+                                                            child: Text(
+                                                              AppLocalizations.of(dialogCtx)?.translate("Continue") ?? "Submit",
+                                                              style: const TextStyle(fontWeight: FontWeight.w700),
+                                                            ),
+                                                          ),
+                                                        ),
                                                       ),
-                                                    ),
-                                                  ],
+                                                    ],
+                                                  ),
                                                 ),
                                               ],
                                             ),
                                           ),
                                         );
-                                      },),
+                                      }),
                                     );
                                   },
                                   child: Row(

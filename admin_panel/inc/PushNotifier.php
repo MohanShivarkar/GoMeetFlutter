@@ -289,6 +289,21 @@ function lc_send_fcm_push($dating, $receiverUid, $title, $body, $dataPayload = a
                         ),
                     ),
                 ),
+                'webpush' => array(
+                    'headers' => array(
+                        'Urgency' => 'high',
+                        'TTL' => '86400',
+                    ),
+                    'notification' => array(
+                        'title' => (string)$title,
+                        'body' => (string)$body,
+                        'icon' => 'https://lovecloud24.com/app/icons/Icon-192.png',
+                        'badge' => 'https://lovecloud24.com/app/icons/Icon-192.png',
+                    ),
+                    'fcm_options' => array(
+                        'link' => 'https://lovecloud24.com/app/',
+                    ),
+                ),
             ),
         );
 
@@ -310,7 +325,12 @@ function lc_send_fcm_push($dating, $receiverUid, $title, $body, $dataPayload = a
             $sent++;
         } else {
             $failed++;
-            if ($httpCode === 404 || (is_string($resp) && strpos($resp, 'UNREGISTERED') !== false)) {
+            $respStr = is_string($resp) ? $resp : '';
+            if (
+                $httpCode === 404 ||
+                strpos($respStr, 'UNREGISTERED') !== false ||
+                strpos($respStr, 'THIRD_PARTY_PERMISSION_DENIED') !== false
+            ) {
                 lc_remove_fcm_token($dating, $uidInt, $row['token']);
             }
         }

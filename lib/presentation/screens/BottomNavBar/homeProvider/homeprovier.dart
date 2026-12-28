@@ -463,88 +463,94 @@ class HomeProvider extends ChangeNotifier {
   Future alertMessage(context) {
     return showDialog(
       barrierDismissible: true,
-      context: context, builder: (context) {
-      return Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 12),
-        backgroundColor: Theme
-            .of(context)
-            .cardColor,
-        child: Container(
-          decoration: BoxDecoration(
-              color: Theme
-                  .of(context)
-                  .cardColor,
-              borderRadius: BorderRadius.circular(15)
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15.0, vertical: 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Align(
-                  alignment: Alignment.topRight,
-                  child: IconButton(
-                    tooltip: 'Close',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.pop(context),
+      context: context,
+      builder: (dialogCtx) {
+        return Dialog(
+          elevation: 0,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          backgroundColor: Theme.of(dialogCtx).cardColor,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Align(
+                    alignment: Alignment.topRight,
+                    child: IconButton(
+                      tooltip: 'Close',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: const Icon(Icons.close_rounded, size: 22),
+                      onPressed: () => Navigator.pop(dialogCtx),
+                    ),
                   ),
-                ),
-
-                SvgPicture.asset("assets/Image/seemore.svg"),
-
-                Text(AppLocalizations.of(context)?.translate(
-                    "You’ve seen everyone in your filters") ??
-                    "You’ve seen everyone in your filters", style: Theme
-                    .of(context)
-                    .textTheme
-                    .headlineMedium, textAlign: TextAlign.center),
-                const SizedBox(height: 10,),
-                Text(AppLocalizations.of(context)?.translate(
-                    "To give you another chance, we’re showing you everyone again.") ??
-                    "To give you another chance, we’re showing you everyone again.",
-                    style: Theme
-                        .of(context)
-                        .textTheme
-                        .bodyMedium!
-                        .copyWith(height: 1.2), textAlign: TextAlign.center),
-                const SizedBox(height: 10,),
-                Text(AppLocalizations.of(context)?.translate(
-                    "We’ll always show you new and unseen profiles first.") ??
-                    "We’ll always show you new and unseen profiles first.",
-                    style: Theme
-                        .of(context)
-                        .textTheme
-                        .bodyMedium!
-                        .copyWith(color: AppColors.appColor,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700),
-                    textAlign: TextAlign.center),
-                const SizedBox(height: 15,),
-
-                MainButton(
-                  bgColor: AppColors.appColor,
-                  title: AppLocalizations.of(context)?.translate("Continue") ??
-                      "Continue", onTap: () {
-                  BlocProvider.of<HomePageCubit>(context, listen: false).delUnlikeApi(context);
-                },
-                ),
-                const SizedBox(height: 6),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(
-                    AppLocalizations.of(context)?.translate("Cancel") ?? "Close",
-                    style: Theme.of(context).textTheme.bodyMedium,
+                  SvgPicture.asset("assets/Image/seemore.svg", height: 90),
+                  const SizedBox(height: 12),
+                  Text(
+                    AppLocalizations.of(dialogCtx)?.translate("You’ve seen everyone in your filters") ??
+                        "You've seen everyone in your filters",
+                    style: Theme.of(dialogCtx).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                    textAlign: TextAlign.center,
                   ),
-                ),
-
-              ],
+                  const SizedBox(height: 8),
+                  Text(
+                    AppLocalizations.of(dialogCtx)?.translate("To give you another chance, we’re showing you everyone again.") ??
+                        "To give you another chance, we're showing you everyone again.",
+                    style: Theme.of(dialogCtx).textTheme.bodyMedium?.copyWith(height: 1.35),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    AppLocalizations.of(dialogCtx)?.translate("We’ll always show you new and unseen profiles first.") ??
+                        "We'll always show you new and unseen profiles first.",
+                    style: Theme.of(dialogCtx).textTheme.bodySmall?.copyWith(
+                          color: AppColors.appColor,
+                          height: 1.35,
+                          fontWeight: FontWeight.w700,
+                        ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        elevation: 0,
+                        backgroundColor: AppColors.appColor,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                      ),
+                      onPressed: () {
+                        BlocProvider.of<HomePageCubit>(dialogCtx, listen: false).delUnlikeApi(dialogCtx);
+                      },
+                      child: Text(
+                        AppLocalizations.of(dialogCtx)?.translate("Continue") ?? "Continue",
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 42,
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(dialogCtx),
+                      child: Text(
+                        AppLocalizations.of(dialogCtx)?.translate("Cancel") ?? "Close",
+                        style: Theme.of(dialogCtx).textTheme.bodyMedium,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      );
-    },
+        );
+      },
     );
   }
 

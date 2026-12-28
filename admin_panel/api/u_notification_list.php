@@ -14,7 +14,7 @@ else
     $uid = strip_tags(mysqli_real_escape_string($dating,$data['uid']));
     
     
-$check = $dating->query("select * from tbl_notification where uid=".$uid."");
+$check = $dating->query("select * from tbl_notification where uid=".$uid." ORDER BY id DESC LIMIT 100");
 $op = array();
 while($row = $check->fetch_assoc())
 {
