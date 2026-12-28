@@ -60,6 +60,7 @@ class Config {
   static const String delUnlike = "/del_unlike.php";
   static const String profileView = "/profile_view.php";
   static const String filter = "/filter.php";
+  static const String searchUsersApi = "/search_users.php";
   static const String plan = "/plan.php";
   static const String paymentGateway = "/paymentgateway.php";
   static const String planPurchase = "/plan_purchase.php";

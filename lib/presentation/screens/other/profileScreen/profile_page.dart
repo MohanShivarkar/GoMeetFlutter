@@ -14,6 +14,7 @@ import 'package:dating/core/ui.dart';
 import 'package:dating/presentation/screens/other/editProfile/editprofile.dart';
 import 'package:dating/presentation/screens/other/premium/plandetials.dart';
 import 'package:dating/presentation/screens/other/premium/premium.dart';
+import 'package:dating/presentation/screens/other/profileScreen/blocklist_page.dart';
 import 'package:dating/presentation/screens/other/profileScreen/faqpage.dart';
 import 'package:dating/presentation/screens/other/profileScreen/pagelist.dart';
 import 'package:dating/presentation/screens/other/profileScreen/profile_privacy.dart';
@@ -670,6 +671,39 @@ class _ProfilePageState extends State<ProfilePage> {
                                   ],
                                 ),
                               ),
+                          ListTile(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (context) => const Block_List()),
+                              );
+                            },
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: SizedBox(
+                              height: 30,
+                              width: 30,
+                              child: Center(
+                                child: Icon(
+                                  Icons.block_rounded,
+                                  size: 22,
+                                  color: AppColors.appColor,
+                                ),
+                              ),
+                            ),
+                            title: Text(
+                              AppLocalizations.of(context)?.translate("Blocked Users") ?? "Blocked Users",
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text(
+                              "View and unblock users you have blocked",
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 12),
+                            ),
+                            trailing: SvgPicture.asset(
+                              "assets/icons/Arrow - Right 2.svg",
+                              colorFilter: ColorFilter.mode(Theme.of(context).indicatorColor, BlendMode.srcIn),
+                            ),
+                          ),
                           onbordingCubit.smaTypeApiModel?.giftFun == "Enabled" ?  ListView.builder(
                             clipBehavior: Clip.none,
                               physics: const NeverScrollableScrollPhysics(),

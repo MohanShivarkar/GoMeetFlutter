@@ -32,6 +32,7 @@ import '../screens/BottomNavBar/home_screen.dart';
 import '../screens/other/premium/premium_provider.dart';
 import '../screens/other/profileAbout/detailprovider.dart';
 import '../screens/other/profileAbout/detailscreen.dart';
+import '../screens/other/profileScreen/profile_provider.dart';
 import 'package:flutter/foundation.dart' as foundation;
 import '../../core/app_download_helper.dart';
 
@@ -264,10 +265,17 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
       ),
       body: BlocBuilder<HomePageCubit, HomePageStates>(
           builder: (context, state){
-            final blockedUids =
-                chattingProvider.getblockListApi?.blockedUids ?? const <String>{};
-            final isBlocked = blockedUids.contains(widget.resiverUserId.toString());
-            return Stack(
+            final blockModel = chattingProvider.getblockListApi;
+            final blockedUids = blockModel?.blockedUids ?? const <String>{};
+            final targetIdStr = widget.resiverUserId.toString();
+            final isBlocked = blockedUids.contains(targetIdStr);
+            final blockedByMe = (blockModel?.blockByMe ?? const <String>[])
+                .map((e) => e.toString())
+                .contains(targetIdStr);
+            final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
+            return Container(
+                color: isDarkTheme ? const Color(0xFF13111C) : const Color(0xFFF7F3F8),
+                child: Stack(
                 alignment: Alignment.center,
                 children: [
                   Column(
@@ -278,13 +286,41 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                       if (isBlocked)
                         Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           color: Theme.of(context).cardColor,
-                          child: Text(
-                            AppLocalizations.of(context)?.translate("You cannot send messages to this user.") ??
-                                "You cannot send messages to this user.",
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodySmall,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  blockedByMe
+                                      ? "You blocked this user. Unblock to message or call again."
+                                      : (AppLocalizations.of(context)?.translate("You cannot send messages to this user.") ??
+                                          "You cannot send messages to this user."),
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                              if (blockedByMe) ...[
+                                const SizedBox(width: 10),
+                                ElevatedButton(
+                                  onPressed: () async {
+                                    final profProv = Provider.of<ProfileProvider>(context, listen: false);
+                                    await profProv.unblockApi(
+                                      context: context,
+                                      profileblock: targetIdStr,
+                                    );
+                                    if (!mounted) return;
+                                    await chattingProvider.getblockklisttApi(context);
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.appColor,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                  ),
+                                  child: const Text("Unblock", style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                ),
+                              ],
+                            ],
                           ),
                         )
                       else
@@ -597,7 +633,8 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                       ? CircularProgressIndicator(color: AppColors.appColor)
                       : const SizedBox(),
                 ],
-              );
+              ),
+            );
           }
       ),
     );
@@ -742,7 +779,7 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                "$targetName is currently offline or their screen is locked.",
+                "$targetName is currently offline. A push notification has already been sent to their device.",
                 style: const TextStyle(fontSize: 14, color: Colors.white70, height: 1.4),
               ),
               const SizedBox(height: 12),
@@ -753,14 +790,16 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFF00A884).withOpacity(0.3)),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(Icons.mark_chat_unread_rounded, color: Color(0xFF00A884), size: 20),
-                    SizedBox(width: 8),
+                    const Icon(Icons.mark_chat_unread_rounded, color: Color(0xFF00A884), size: 20),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        "Send an instant WhatsApp message with the call link so they can join right now!",
-                        style: TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w500),
+                        whatsappLink.isNotEmpty
+                            ? "Tap below to open WhatsApp with a pre-filled call link and start ringing them in LoveCloud."
+                            : "WhatsApp number is unavailable for this user. You can still ring them directly below.",
+                        style: const TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w500),
                       ),
                     ),
                   ],
@@ -772,9 +811,40 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                   width: double.infinity,
                   height: 44,
                   child: ElevatedButton.icon(
-                    onPressed: () {
+                    onPressed: () async {
                       Navigator.pop(dialogCtx);
+                      // Open WhatsApp synchronously within user gesture so mobile browsers do not block it.
                       WebCallHelper.openUrl(whatsappLink);
+                      try {
+                        if (callType == "video") {
+                          await isvc(channelId, true);
+                        } else {
+                          await isAudio(channelId, null);
+                        }
+                        await FirebaseFirestore.instance.collection("user_calls").doc(targetUid).set(
+                          CallSignalHelper.buildInvitePayload(
+                            channelId: channelId,
+                            callerId: myUid,
+                            callerName: myName,
+                            callerPic: myPic,
+                            callType: callType,
+                          ),
+                        );
+                        if (!mounted) return;
+                        if (callType == "video") {
+                          Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId, targetUid: targetUid)));
+                        } else {
+                          final callUserData = {
+                            "id": targetUid,
+                            "receiverId": targetUid,
+                            "name": targetName,
+                            "senderName": targetName,
+                            "pro_pic": ChatServices.firstProfileImage(widget.proPic),
+                            "propic": ChatServices.firstProfileImage(widget.proPic),
+                          };
+                          Navigator.push(context, MaterialPageRoute(builder: (c) => AudioCallingScreen(userData: callUserData, channel: channelId)));
+                        }
+                      } catch (_) {}
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF00A884),
@@ -784,7 +854,7 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                     ),
                     icon: const Icon(Icons.chat_bubble_rounded, size: 18),
                     label: const Text(
-                      "Alert on WhatsApp",
+                      "Open WhatsApp & Call",
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                   ),
@@ -1265,26 +1335,32 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
   }
 
   Widget emjiui(){
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pickerBg = isDark ? const Color(0xFF1A1922) : const Color(0xFFFDFBFE);
+    final barBg = Theme.of(context).cardColor;
+    final iconColor = Theme.of(context).indicatorColor;
     return Offstage(
       offstage: !_emojiShowing,
       child: emoji.EmojiPicker(
         textEditingController: chattingProvider.controller,
         scrollController: chattingProvider.scrollController,
         config: emoji.Config(
-          height: 256,
+          height: 264,
           checkPlatformCompatibility: true,
-          emojiTextStyle: _textStyle,
-          emojiViewConfig: const emoji.EmojiViewConfig(
-            backgroundColor: Colors.white,
+          emojiTextStyle: _textStyle.copyWith(
+            fontFamilyFallback: const ['Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji'],
+          ),
+          emojiViewConfig: emoji.EmojiViewConfig(
+            backgroundColor: pickerBg,
           ),
           swapCategoryAndBottomBar: true,
           skinToneConfig: const emoji.SkinToneConfig(),
           categoryViewConfig: emoji.CategoryViewConfig(
-            backgroundColor: Colors.white,
-            dividerColor: Colors.white,
-            indicatorColor: Colors.red,
-            iconColorSelected: Colors.black,
-            iconColor: Colors.black,
+            backgroundColor: barBg,
+            dividerColor: Theme.of(context).dividerColor,
+            indicatorColor: AppColors.appColor,
+            iconColorSelected: AppColors.appColor,
+            iconColor: iconColor.withOpacity(0.65),
             customCategoryView: (
                 config,
                 state,
@@ -1310,13 +1386,13 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
               flagIcon: Icons.flag_outlined,
             ),
           ),
-          bottomActionBarConfig: const emoji.BottomActionBarConfig(
-            backgroundColor: Colors.white,
-            buttonColor: Colors.white,
-            buttonIconColor: secondaryColor,
+          bottomActionBarConfig: emoji.BottomActionBarConfig(
+            backgroundColor: barBg,
+            buttonColor: barBg,
+            buttonIconColor: iconColor,
           ),
           searchViewConfig: emoji.SearchViewConfig(
-            backgroundColor: Colors.white,
+            backgroundColor: pickerBg,
             customSearchView: (
                 config,
                 state,

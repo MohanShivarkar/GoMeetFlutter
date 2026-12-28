@@ -158,60 +158,74 @@ class Themes {
 }
 
 class TextStyles {
+  static const List<String> emojiFallback = [
+    'Apple Color Emoji',
+    'Segoe UI Emoji',
+    'Noto Color Emoji',
+  ];
+
   static TextStyle heading1 = TextStyle(
       fontWeight: FontWeight.bold,
       color: AppColors.textLight,
       fontSize: 70,
-      fontFamily: FontFamilyy.bold);
+      fontFamily: FontFamilyy.bold,
+      fontFamilyFallback: emojiFallback);
 
   static TextStyle heading2 = TextStyle(
       fontWeight: FontWeight.bold,
       color: AppColors.textLight,
       fontSize: 32,
-      fontFamily: FontFamilyy.bold);
+      fontFamily: FontFamilyy.bold,
+      fontFamilyFallback: emojiFallback);
 
   static TextStyle heading3 = TextStyle(
       fontWeight: FontWeight.bold,
       fontSize: 24,
       color: AppColors.textLight,
-      fontFamily: FontFamilyy.bold);
+      fontFamily: FontFamilyy.bold,
+      fontFamilyFallback: emojiFallback);
 
   static TextStyle body1 = TextStyle(
       fontWeight: FontWeight.normal,
       fontSize: 18,
       color: AppColors.textLight,
-      fontFamily: FontFamilyy.medium);
+      fontFamily: FontFamilyy.medium,
+      fontFamilyFallback: emojiFallback);
 
   static TextStyle body2 = TextStyle(
       fontWeight: FontWeight.normal,
       fontSize: 16,
       color: AppColors.textLight,
-      fontFamily: FontFamilyy.medium);
+      fontFamily: FontFamilyy.medium,
+      fontFamilyFallback: emojiFallback);
 
   static TextStyle body3 = TextStyle(
       fontWeight: FontWeight.w500,
       fontSize: 14,
       color: AppColors.textLight,
-      fontFamily: FontFamilyy.medium);
+      fontFamily: FontFamilyy.medium,
+      fontFamilyFallback: emojiFallback);
 
   static TextStyle title1 = TextStyle(
       fontWeight: FontWeight.w400,
       fontSize: 12,
       color: AppColors.text1Light,
-      fontFamily: FontFamilyy.regular);
+      fontFamily: FontFamilyy.regular,
+      fontFamilyFallback: emojiFallback);
 
   static TextStyle title2 = TextStyle(
       fontWeight: FontWeight.w400,
       fontSize: 11,
       color: AppColors.text1Light,
-      fontFamily: FontFamilyy.regular);
+      fontFamily: FontFamilyy.regular,
+      fontFamilyFallback: emojiFallback);
 
   static TextStyle buttonTextStyle = TextStyle(
       fontWeight: FontWeight.w700,
       fontSize: 16,
       color: AppColors.textLight,
-      fontFamily: FontFamilyy.medium
-  );
+      fontFamily: FontFamilyy.medium,
+      fontFamilyFallback: emojiFallback);
 }
 
 class FontFamilyy {

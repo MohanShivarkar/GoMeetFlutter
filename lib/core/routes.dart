@@ -3,6 +3,7 @@ import 'package:dating/presentation/firebase/call_signal_helper.dart';
 import 'package:dating/presentation/screens/BottomNavBar/bottombar.dart';
 import 'package:dating/presentation/screens/BottomNavBar/home_screen.dart';
 import 'package:dating/presentation/screens/BottomNavBar/notification_page.dart';
+import 'package:dating/presentation/screens/BottomNavBar/search_users_screen.dart';
 import 'package:dating/presentation/screens/pwa/core_pwa_home_screen.dart';
 import 'package:dating/presentation/screens/other/editProfile/editprofile.dart';
 import 'package:dating/presentation/screens/other/likeMatch/like_match.dart';
@@ -62,6 +63,9 @@ class Routes {
 
       case NotificationPage.notificationRoute:
         return CupertinoPageRoute(builder: (context) => const NotificationPage());
+
+      case SearchUsersScreen.searchUsersRoute:
+        return CupertinoPageRoute(builder: (context) => const SearchUsersScreen());
 
       case EditProfile.editProfileRoute:
         return CupertinoPageRoute(builder: (context) => const EditProfile());

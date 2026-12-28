@@ -3,6 +3,7 @@ import 'package:dating/Logic/cubits/Home_cubit/home_cubit.dart';
 import 'package:dating/data/models/homemodel.dart';
 import 'package:dating/presentation/screens/BottomNavBar/homeProvider/homeprovier.dart';
 import 'package:dating/presentation/screens/BottomNavBar/notification_page.dart';
+import 'package:dating/presentation/screens/BottomNavBar/search_users_screen.dart';
 import 'package:dating/presentation/screens/other/editProfile/editprofile_provider.dart';
 import 'package:dating/presentation/screens/other/likeMatch/like_match.dart';
 import 'package:dating/presentation/screens/other/likeMatch/likematch_provider.dart';
@@ -389,6 +390,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       ),
                     ),
 
+
+                    InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () {
+                        Navigator.pushNamed(context, SearchUsersScreen.searchUsersRoute);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.search_rounded,
+                          size: 25,
+                          color: Theme.of(context).indicatorColor,
+                        ),
+                      ),
+                    ),
+
+                    const SizBoxW(size: 0.025),
 
                     InkWell(
                         onTap: () {
