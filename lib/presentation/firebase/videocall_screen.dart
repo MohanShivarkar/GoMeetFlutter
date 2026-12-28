@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dating/core/agora_token_service.dart';
 import 'package:dating/core/web_call_helper.dart';
 import 'package:dating/presentation/firebase/call_signal_helper.dart';
+import 'package:dating/presentation/firebase/chat_service.dart' show ChatServices;
 import 'package:dating/presentation/firebase/vc_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -16,7 +17,23 @@ import 'chat_page.dart';
 class VideoCall extends StatefulWidget {
   final String channel;
   final String? targetUid;
-  const VideoCall({super.key, required this.channel, this.targetUid});
+  final bool isCaller;
+  final String? callerId;
+  final String? callerName;
+  final String? callerPic;
+  final String? targetName;
+  final String? targetPic;
+  const VideoCall({
+    super.key,
+    required this.channel,
+    this.targetUid,
+    this.isCaller = false,
+    this.callerId,
+    this.callerName,
+    this.callerPic,
+    this.targetName,
+    this.targetPic,
+  });
 
   @override
   State<VideoCall> createState() => _VideoCallState();
@@ -29,6 +46,8 @@ class _VideoCallState extends State<VideoCall> {
   bool _isClosing = false;
   bool _hasSeenActiveSignal = false;
   bool _remoteAccepted = false;
+  DateTime? _connectedAt;
+  bool _callLogged = false;
 
   @override
   void initState() {
@@ -59,6 +78,7 @@ class _VideoCallState extends State<VideoCall> {
       final data = event.data()!;
       if (data["accepted"] == true && !_remoteAccepted) {
         _remoteAccepted = true;
+        _connectedAt ??= DateTime.now();
         _callTimeoutTimer?.cancel();
       }
       if (data["isVc"] == true) {
@@ -110,8 +130,35 @@ class _VideoCallState extends State<VideoCall> {
     }
   }
 
+  void _recordCallLogOnce() {
+    if (!widget.isCaller || _callLogged) return;
+    _callLogged = true;
+    final senderId = (widget.callerId ?? '').trim();
+    final receiverId = (widget.targetUid ?? '').trim();
+    if (senderId.isEmpty || receiverId.isEmpty) return;
+    final wasConnected =
+        _connectedAt != null || _remoteAccepted || vcProvider.remoteUid != null;
+    final durationSec = wasConnected && _connectedAt != null
+        ? DateTime.now().difference(_connectedAt!).inSeconds.clamp(1, 86400)
+        : 0;
+    unawaited(
+      ChatServices.logCallEvent(
+        senderId: senderId,
+        senderName: widget.callerName ?? 'User',
+        senderPic: widget.callerPic ?? '',
+        receiverId: receiverId,
+        receiverName: widget.targetName ?? 'User',
+        receiverPic: widget.targetPic ?? '',
+        callType: 'video',
+        callStatus: wasConnected ? 'completed' : 'missed',
+        durationSec: durationSec,
+      ).catchError((_) {}),
+    );
+  }
+
   void _endCallAndPop() {
     if (_isClosing) return;
+    _recordCallLogOnce();
     _notifyEndedSignal();
     _closeOnce();
   }
@@ -119,6 +166,7 @@ class _VideoCallState extends State<VideoCall> {
   void _closeOnce() {
     if (_isClosing) return;
     _isClosing = true;
+    _recordCallLogOnce();
     _callTimeoutTimer?.cancel();
     WebCallHelper.stopRingtone();
     if (mounted && Navigator.canPop(context)) {
@@ -129,6 +177,7 @@ class _VideoCallState extends State<VideoCall> {
   @override
   void dispose() {
     _isClosing = true;
+    _recordCallLogOnce();
     _callTimeoutTimer?.cancel();
     _signalSubscription?.cancel();
     WebCallHelper.stopRingtone();
@@ -140,6 +189,9 @@ class _VideoCallState extends State<VideoCall> {
   @override
   Widget build(BuildContext context) {
     vcProvider = Provider.of<VcProvider>(context);
+    if (vcProvider.remoteUid != null && _connectedAt == null) {
+      _connectedAt = DateTime.now();
+    }
     return Scaffold(
       backgroundColor: const Color(0xFF0B0D14),
       body: Stack(

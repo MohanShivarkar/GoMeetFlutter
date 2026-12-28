@@ -23,6 +23,38 @@ class _AudioCallingScreenState extends State<AudioCallingScreen> {
   Timer? _ringTimeoutTimer;
   bool _accepted = false;
   bool _closed = false;
+  bool _callLogged = false;
+
+  void _logMissedAudioCallOnce() {
+    if (_accepted || _callLogged) return;
+    if (widget.userData["isCaller"] != true) return;
+    _callLogged = true;
+    final callerId = (widget.userData["callerId"] ?? "").toString().trim();
+    final receiverId =
+        (widget.userData["receiverId"] ?? widget.userData["id"] ?? "")
+            .toString()
+            .trim();
+    if (callerId.isEmpty || receiverId.isEmpty) return;
+    unawaited(
+      ChatServices.logCallEvent(
+        senderId: callerId,
+        senderName: (widget.userData["callerName"] ?? "User").toString(),
+        senderPic: (widget.userData["callerPic"] ?? "").toString(),
+        receiverId: receiverId,
+        receiverName: (widget.userData["targetName"] ??
+                widget.userData["name"] ??
+                "User")
+            .toString(),
+        receiverPic: (widget.userData["targetPic"] ??
+                widget.userData["pro_pic"] ??
+                "")
+            .toString(),
+        callType: "audio",
+        callStatus: "missed",
+        durationSec: 0,
+      ).catchError((_) {}),
+    );
+  }
 
   @override
   void initState() {
@@ -63,6 +95,7 @@ class _AudioCallingScreenState extends State<AudioCallingScreen> {
         );
       } else if (data["Audio"] == false) {
         _closed = true;
+        _logMissedAudioCallOnce();
         _ringTimeoutTimer?.cancel();
         _signalSub?.cancel();
         if (Navigator.canPop(context)) {
@@ -89,6 +122,7 @@ class _AudioCallingScreenState extends State<AudioCallingScreen> {
   void _cancelAndClose() {
     if (_closed) return;
     _closed = true;
+    _logMissedAudioCallOnce();
     _ringTimeoutTimer?.cancel();
     _signalSub?.cancel();
     _sendCancelSignal();
@@ -103,6 +137,7 @@ class _AudioCallingScreenState extends State<AudioCallingScreen> {
     _signalSub?.cancel();
     // Only send cancel/ended when caller aborted/timed out; NEVER when transitioning into active call.
     if (!_accepted) {
+      _logMissedAudioCallOnce();
       _sendCancelSignal();
     }
     super.dispose();

@@ -113,6 +113,9 @@ class ChatServices extends ChangeNotifier {
   Object? get messageError => _messageError;
 
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _messagesSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomSubscription;
+  Timestamp? _activeClearedAt;
+  Timestamp? get activeClearedAt => _activeClearedAt;
   Timer? _loadingTimeoutTimer;
   Timer? _reconnectTimer;
   String? _activeUserId;
@@ -123,6 +126,20 @@ class ChatServices extends ChangeNotifier {
   bool _isMarkingRead = false;
   bool _syncedUnreadForActiveRoom = false;
   QuerySnapshot<Map<String, dynamic>>? _pendingReadSnapshot;
+
+  /// Returns active room messages visible to [userId], filtering out
+  /// messages deleted for [userId] and messages older than [userId]'s
+  /// `clearedAt` timestamp.
+  List<Message> visibleMessagesFor(String userId) {
+    final cleanUid = userId.trim();
+    return messages.where((m) {
+      if (cleanUid.isNotEmpty && m.isHiddenFor(cleanUid)) return false;
+      if (_activeClearedAt != null && m.timestamp.compareTo(_activeClearedAt!) <= 0) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
 
   void _onFocusChange() {
     if (focusNode.hasFocus) {
@@ -424,6 +441,306 @@ class ChatServices extends ChangeNotifier {
     await batch.commit();
   }
 
+  /// Edits the text of a previously sent message and marks it `isEdited: true`.
+  Future<void> editMessage({
+    required String userId,
+    required String otherUserId,
+    required String messageId,
+    required String newText,
+  }) async {
+    final firestore = _firebaseStorage;
+    if (firestore == null) {
+      throw StateError('Firebase is not initialized.');
+    }
+    final trimmed = newText.trim();
+    if (trimmed.isEmpty || messageId.trim().isEmpty) {
+      throw ArgumentError('Message ID and new text are required.');
+    }
+    final roomId = conversationIdFor(userId, otherUserId);
+    final roomRef = firestore.collection('chat_rooms').doc(roomId);
+    final msgRef = roomRef.collection('message').doc(messageId.trim());
+    await msgRef.update({
+      'message': trimmed,
+      'isEdited': true,
+      'editedAt': Timestamp.now(),
+    });
+    try {
+      final roomSnap = await roomRef.get();
+      if (roomSnap.exists &&
+          roomSnap.data()?['lastMessageId']?.toString() == messageId.trim()) {
+        await roomRef.set({'lastMessage': trimmed}, SetOptions(merge: true));
+      }
+    } catch (e) {
+      debugPrint('Non-fatal lastMessage sync after edit: $e');
+    }
+  }
+
+  /// Soft-deletes a message strictly for [userId] (hidden only for this user).
+  Future<void> deleteMessageForMe({
+    required String userId,
+    required String otherUserId,
+    required String messageId,
+  }) async {
+    final firestore = _firebaseStorage;
+    if (firestore == null) {
+      throw StateError('Firebase is not initialized.');
+    }
+    final cleanUid = userId.trim();
+    if (cleanUid.isEmpty || messageId.trim().isEmpty) return;
+    final roomId = conversationIdFor(cleanUid, otherUserId);
+    final msgRef = firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('message')
+        .doc(messageId.trim());
+    await msgRef.update({
+      'deletedFor': FieldValue.arrayUnion([cleanUid]),
+    });
+  }
+
+  /// Soft-deletes a sender's message for both participants ("This message was deleted").
+  Future<void> deleteMessageForEveryone({
+    required String userId,
+    required String otherUserId,
+    required String messageId,
+  }) async {
+    final firestore = _firebaseStorage;
+    if (firestore == null) {
+      throw StateError('Firebase is not initialized.');
+    }
+    if (messageId.trim().isEmpty) return;
+    final roomId = conversationIdFor(userId, otherUserId);
+    final roomRef = firestore.collection('chat_rooms').doc(roomId);
+    final msgRef = roomRef.collection('message').doc(messageId.trim());
+    const deletedLabel = 'This message was deleted';
+    await msgRef.update({
+      'isDeleted': true,
+      'isEdited': false,
+      'message': deletedLabel,
+      'messageType': ChatMessageType.text,
+      'mediaUrl': '',
+      'fileName': '',
+    });
+    try {
+      final roomSnap = await roomRef.get();
+      if (roomSnap.exists &&
+          roomSnap.data()?['lastMessageId']?.toString() == messageId.trim()) {
+        await roomRef.set(
+          {'lastMessage': deletedLabel},
+          SetOptions(merge: true),
+        );
+      }
+    } catch (e) {
+      debugPrint('Non-fatal lastMessage sync after delete: $e');
+    }
+  }
+
+  /// Forwards an existing text or media message to [receiverId] with `isForwarded: true`.
+  Future<void> forwardMessageAs({
+    required String senderId,
+    required String senderName,
+    required String senderPic,
+    required String receiverId,
+    required String receiverName,
+    required String receiverPic,
+    required Message sourceMessage,
+  }) async {
+    final firestore = _firebaseStorage;
+    if (firestore == null) {
+      throw StateError('Firebase is not initialized.');
+    }
+    if (sourceMessage.isDeleted || sourceMessage.isCallLog) {
+      throw ArgumentError('This message cannot be forwarded.');
+    }
+    final roomId = conversationIdFor(senderId, receiverId);
+    final normalizedSenderId = senderId.trim();
+    final normalizedReceiverId = receiverId.trim();
+    final ids = [normalizedSenderId, normalizedReceiverId]..sort();
+    final roomRef = firestore.collection('chat_rooms').doc(roomId);
+    final messageRef = roomRef.collection('message').doc();
+    final timestamp = Timestamp.now();
+
+    final isMediaMsg = sourceMessage.isMedia;
+    final forwarded = Message(
+      id: messageRef.id,
+      senderId: normalizedSenderId,
+      senderName: senderName,
+      reciverId: normalizedReceiverId,
+      message: sourceMessage.message,
+      timestamp: timestamp,
+      messageType: isMediaMsg ? sourceMessage.messageType : ChatMessageType.text,
+      mediaUrl: isMediaMsg ? sourceMessage.mediaUrl : null,
+      fileName: isMediaMsg ? sourceMessage.fileName : null,
+      mimeType: isMediaMsg ? sourceMessage.mimeType : null,
+      fileSize: isMediaMsg ? sourceMessage.fileSize : null,
+      durationMs: isMediaMsg ? sourceMessage.durationMs : null,
+      isForwarded: true,
+    );
+
+    final preview = isMediaMsg
+        ? ChatMediaHelper.previewText(
+            messageType: forwarded.messageType,
+            caption: forwarded.message,
+            fileName: forwarded.fileName,
+            durationMs: forwarded.durationMs,
+          )
+        : forwarded.message;
+
+    final usersUpdate = <String, dynamic>{};
+    final senderMeta = participantMetadata(name: senderName, pic: senderPic);
+    if (senderMeta.isNotEmpty) {
+      usersUpdate[normalizedSenderId] = senderMeta;
+    }
+    final receiverMeta =
+        participantMetadata(name: receiverName, pic: receiverPic);
+    if (receiverMeta.isNotEmpty) {
+      usersUpdate[normalizedReceiverId] = receiverMeta;
+    }
+
+    final batch = firestore.batch();
+    batch.set(messageRef, forwarded.toJson());
+    final roomPayload = <String, dynamic>{
+      'participants': ids,
+      'lastMessage': preview,
+      'lastMessageType': forwarded.messageType,
+      'lastSender': normalizedSenderId,
+      'lastSenderName': senderName,
+      'lastMessageId': messageRef.id,
+      'timestamp': timestamp,
+      'isDelivered': false,
+      'isRead': false,
+      'unreadCounts': {
+        normalizedSenderId: 0,
+        normalizedReceiverId: FieldValue.increment(1),
+      },
+    };
+    if (usersUpdate.isNotEmpty) {
+      roomPayload['users'] = usersUpdate;
+    }
+    batch.set(roomRef, roomPayload, SetOptions(merge: true));
+    await batch.commit();
+  }
+
+  /// Clears chat history strictly for [userId] using a per-user `clearedAt`
+  /// timestamp on the room document (non-destructive for the other participant).
+  Future<void> clearChatForUser({
+    required String userId,
+    required String otherUserId,
+  }) async {
+    final firestore = _firebaseStorage;
+    if (firestore == null) {
+      throw StateError('Firebase is not initialized.');
+    }
+    final cleanUid = userId.trim();
+    final roomId = conversationIdFor(cleanUid, otherUserId);
+    final now = Timestamp.now();
+    if (_activeRoomId == roomId && _activeUserId == cleanUid) {
+      _activeClearedAt = now;
+      notifyListeners();
+    }
+    await firestore.collection('chat_rooms').doc(roomId).set({
+      'clearedAt': {cleanUid: now},
+      'unreadCounts': {cleanUid: 0},
+    }, SetOptions(merge: true));
+  }
+
+  /// Writes an in-chat call history card (`Voice call`, `Video call`, or
+  /// `Missed voice/video call`) into `chat_rooms/{roomId}/message` so both
+  /// participants see call logs directly inside the conversation timeline.
+  static Future<void> logCallEvent({
+    required String senderId,
+    required String senderName,
+    String senderPic = '',
+    required String receiverId,
+    String receiverName = 'User',
+    String receiverPic = '',
+    required String callType,
+    required String callStatus,
+    int durationSec = 0,
+    FirebaseFirestore? firestore,
+  }) async {
+    final cleanSender = senderId.trim();
+    final cleanReceiver = receiverId.trim();
+    if (cleanSender.isEmpty ||
+        cleanReceiver.isEmpty ||
+        cleanSender == cleanReceiver) {
+      return;
+    }
+    final db = firestore ??
+        (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
+    if (db == null) return;
+
+    final normalizedCallType =
+        callType.trim().toLowerCase() == 'video' ? 'video' : 'audio';
+    final normalizedStatus = callStatus.trim().toLowerCase() == 'completed'
+        ? 'completed'
+        : 'missed';
+    final safeDuration =
+        normalizedStatus == 'completed' && durationSec > 0 ? durationSec : 0;
+
+    final roomId = conversationIdFor(cleanSender, cleanReceiver);
+    final ids = [cleanSender, cleanReceiver]..sort();
+    final roomRef = db.collection('chat_rooms').doc(roomId);
+    final messageRef = roomRef.collection('message').doc();
+    final timestamp = Timestamp.now();
+    final preview = ChatMediaHelper.callPreviewText(
+      callType: normalizedCallType,
+      callStatus: normalizedStatus,
+      durationSec: safeDuration,
+    );
+
+    final callMsg = Message(
+      id: messageRef.id,
+      senderId: cleanSender,
+      senderName: senderName.trim().isNotEmpty ? senderName.trim() : 'User',
+      reciverId: cleanReceiver,
+      message: preview,
+      timestamp: timestamp,
+      messageType: ChatMessageType.call,
+      callType: normalizedCallType,
+      callStatus: normalizedStatus,
+      callDurationSec: safeDuration > 0 ? safeDuration : null,
+      isDelivered: true,
+      isRead: normalizedStatus == 'completed',
+    );
+
+    final usersUpdate = <String, dynamic>{};
+    final senderMeta = participantMetadata(name: senderName, pic: senderPic);
+    if (senderMeta.isNotEmpty) {
+      usersUpdate[cleanSender] = senderMeta;
+    }
+    final receiverMeta =
+        participantMetadata(name: receiverName, pic: receiverPic);
+    if (receiverMeta.isNotEmpty) {
+      usersUpdate[cleanReceiver] = receiverMeta;
+    }
+
+    final batch = db.batch();
+    batch.set(messageRef, callMsg.toJson());
+    final roomPayload = <String, dynamic>{
+      'participants': ids,
+      'lastMessage': preview,
+      'lastMessageType': ChatMessageType.call,
+      'lastSender': cleanSender,
+      'lastSenderName': callMsg.senderName,
+      'lastMessageId': messageRef.id,
+      'timestamp': timestamp,
+      'isDelivered': true,
+      'isRead': normalizedStatus == 'completed',
+    };
+    if (normalizedStatus == 'missed') {
+      roomPayload['unreadCounts'] = {
+        cleanSender: 0,
+        cleanReceiver: FieldValue.increment(1),
+      };
+    }
+    if (usersUpdate.isNotEmpty) {
+      roomPayload['users'] = usersUpdate;
+    }
+    batch.set(roomRef, roomPayload, SetOptions(merge: true));
+    await batch.commit();
+  }
+
   Stream<QuerySnapshot<Map<String, dynamic>>> getMessage({
     required String userId,
     required String otherUserId,
@@ -455,8 +772,11 @@ class ChatServices extends ChangeNotifier {
 
     final requestGeneration = ++_listenerGeneration;
     await _messagesSubscription?.cancel();
+    await _roomSubscription?.cancel();
     if (requestGeneration != _listenerGeneration) return;
     _messagesSubscription = null;
+    _roomSubscription = null;
+    _activeClearedAt = null;
     _reconnectTimer?.cancel();
     _loadingTimeoutTimer?.cancel();
     _activeRoomId = roomId;
@@ -475,6 +795,30 @@ class ChatServices extends ChangeNotifier {
       notifyListeners();
       return;
     }
+
+    _roomSubscription = firebaseStorage
+        .collection('chat_rooms')
+        .doc(roomId)
+        .snapshots()
+        .listen((docSnap) {
+      if (requestGeneration != _listenerGeneration || _activeRoomId != roomId) {
+        return;
+      }
+      final clearedMap = docSnap.data()?['clearedAt'];
+      Timestamp? cleared;
+      if (clearedMap is Map) {
+        final raw = clearedMap[userId.trim()];
+        if (raw is Timestamp) {
+          cleared = raw;
+        }
+      }
+      if (_activeClearedAt != cleared) {
+        _activeClearedAt = cleared;
+        notifyListeners();
+      }
+    }, onError: (Object error) {
+      debugPrint('Non-fatal room metadata listener error: $error');
+    });
 
     await _listenForMessages(firebaseStorage, roomId, userId);
     _startLoadingTimeout();
@@ -735,10 +1079,14 @@ class ChatServices extends ChangeNotifier {
     _reconnectTimer?.cancel();
     _loadingTimeoutTimer?.cancel();
     final subscription = _messagesSubscription;
+    final roomSub = _roomSubscription;
     _messagesSubscription = null;
+    _roomSubscription = null;
+    _activeClearedAt = null;
     _activeRoomId = null;
     _activeUserId = null;
     await subscription?.cancel();
+    await roomSub?.cancel();
     if (requestGeneration != _listenerGeneration) return;
     messages = [];
     _loading = true;
@@ -770,6 +1118,7 @@ class ChatServices extends ChangeNotifier {
     _reconnectTimer?.cancel();
     _loadingTimeoutTimer?.cancel();
     _messagesSubscription?.cancel();
+    _roomSubscription?.cancel();
     scrollController.dispose();
     focusNode.removeListener(_onFocusChange);
     focusNode.dispose();
@@ -792,6 +1141,13 @@ class Message {
   final String? mimeType;
   final int? fileSize;
   final int? durationMs;
+  final bool isEdited;
+  final bool isForwarded;
+  final bool isDeleted;
+  final List<String> deletedFor;
+  final String? callType;
+  final String? callStatus;
+  final int? callDurationSec;
 
   const Message({
     this.id = '',
@@ -808,9 +1164,22 @@ class Message {
     this.mimeType,
     this.fileSize,
     this.durationMs,
+    this.isEdited = false,
+    this.isForwarded = false,
+    this.isDeleted = false,
+    this.deletedFor = const [],
+    this.callType,
+    this.callStatus,
+    this.callDurationSec,
   });
 
-  bool get isMedia => messageType != ChatMessageType.text && (mediaUrl ?? '').isNotEmpty;
+  bool get isCallLog => messageType == ChatMessageType.call;
+  bool get isMedia =>
+      messageType != ChatMessageType.text &&
+      messageType != ChatMessageType.call &&
+      (mediaUrl ?? '').isNotEmpty;
+  bool isHiddenFor(String uid) =>
+      uid.trim().isNotEmpty && deletedFor.contains(uid.trim());
 
   factory Message.fromJson(Map<String, dynamic> json, {String id = ''}) {
     Timestamp ts;
@@ -829,6 +1198,13 @@ class Message {
     final delivered = (json['isDelivered'] == true) || read;
     final rawMediaUrl = (json['mediaUrl'] ?? '').toString().trim();
     final type = ChatMessageType.normalize(json['messageType']?.toString());
+    final effectiveType = type == ChatMessageType.call
+        ? ChatMessageType.call
+        : (rawMediaUrl.isEmpty ? ChatMessageType.text : type);
+    final rawDeletedFor = json['deletedFor'];
+    final deletedForList = rawDeletedFor is List
+        ? rawDeletedFor.map((e) => e.toString()).toList()
+        : const <String>[];
 
     return Message(
       id: id,
@@ -839,12 +1215,19 @@ class Message {
       senderName: (json['senderName'] ?? '').toString(),
       isRead: read,
       isDelivered: delivered,
-      messageType: rawMediaUrl.isEmpty ? ChatMessageType.text : type,
+      messageType: effectiveType,
       mediaUrl: rawMediaUrl.isEmpty ? null : rawMediaUrl,
       fileName: json['fileName']?.toString(),
       mimeType: json['mimeType']?.toString(),
       fileSize: int.tryParse((json['fileSize'] ?? '').toString()),
       durationMs: int.tryParse((json['durationMs'] ?? '').toString()),
+      isEdited: json['isEdited'] == true,
+      isForwarded: json['isForwarded'] == true,
+      isDeleted: json['isDeleted'] == true,
+      deletedFor: deletedForList,
+      callType: json['callType']?.toString(),
+      callStatus: json['callStatus']?.toString(),
+      callDurationSec: int.tryParse((json['callDurationSec'] ?? '').toString()),
     );
   }
 
@@ -875,6 +1258,27 @@ class Message {
     }
     if (durationMs != null) {
       map['durationMs'] = durationMs;
+    }
+    if (isEdited) {
+      map['isEdited'] = true;
+    }
+    if (isForwarded) {
+      map['isForwarded'] = true;
+    }
+    if (isDeleted) {
+      map['isDeleted'] = true;
+    }
+    if (deletedFor.isNotEmpty) {
+      map['deletedFor'] = deletedFor;
+    }
+    if (callType != null && callType!.isNotEmpty) {
+      map['callType'] = callType;
+    }
+    if (callStatus != null && callStatus!.isNotEmpty) {
+      map['callStatus'] = callStatus;
+    }
+    if (callDurationSec != null) {
+      map['callDurationSec'] = callDurationSec;
     }
     return map;
   }

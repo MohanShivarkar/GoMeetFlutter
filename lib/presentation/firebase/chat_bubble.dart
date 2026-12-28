@@ -50,10 +50,14 @@ class MessageBubble extends StatefulWidget {
     super.key,
     required this.isMe,
     required this.message,
+    this.onLongPress,
+    this.onActionTap,
   });
 
   final bool isMe;
   final Message message;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onActionTap;
 
   @override
   State<MessageBubble> createState() => _MessageBubbleState();
@@ -377,9 +381,131 @@ class _MessageBubbleState extends State<MessageBubble> {
     );
   }
 
+  Widget _buildCallLogBubble(BuildContext context, bool isDark) {
+    final isVideo =
+        (widget.message.callType ?? '').trim().toLowerCase() == 'video';
+    final status =
+        (widget.message.callStatus ?? '').trim().toLowerCase();
+    final isMissed = status != 'completed';
+    final dur =
+        ChatMediaHelper.formatCallDuration(widget.message.callDurationSec);
+
+    final accentColor =
+        isMissed ? const Color(0xFFE53935) : const Color(0xFF00A884);
+    final cardBg = isDark ? const Color(0xFF1E1D2A) : Colors.white;
+    final borderColor = isMissed
+        ? accentColor.withOpacity(0.32)
+        : (isDark ? Colors.white12 : Colors.black.withOpacity(0.08));
+    final titleColor = isMissed
+        ? accentColor
+        : (isDark ? Colors.white : const Color(0xFF1A1A22));
+    final subtitleColor = isDark ? Colors.white70 : Colors.black54;
+
+    final title = isMissed
+        ? (isVideo ? 'Missed video call' : 'Missed voice call')
+        : (isVideo ? 'Video call' : 'Voice call');
+
+    final direction = widget.isMe ? 'Outgoing' : 'Incoming';
+    final subtitle = isMissed
+        ? (widget.isMe ? 'No answer' : 'Missed · Incoming')
+        : (dur.isNotEmpty ? '$direction · $dur' : direction);
+
+    final iconData = isMissed
+        ? (isVideo
+            ? Icons.missed_video_call_rounded
+            : Icons.phone_missed_rounded)
+        : (isVideo ? Icons.videocam_rounded : Icons.call_rounded);
+
+    final timeStr = DateFormat('hh:mm a').format(
+      DateTime.fromMicrosecondsSinceEpoch(
+        widget.message.timestamp.microsecondsSinceEpoch,
+      ),
+    );
+
+    return Align(
+      alignment: widget.isMe ? Alignment.topRight : Alignment.topLeft,
+      child: GestureDetector(
+        onLongPress: widget.onLongPress,
+        onSecondaryTap: widget.onLongPress,
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.of(context).size.width * 0.78,
+            minWidth: 205,
+          ),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(isDark ? 0.18 : 0.05),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: accentColor.withOpacity(0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(iconData, color: accentColor, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: subtitleColor,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                timeStr,
+                style: TextStyle(
+                  fontSize: 10,
+                  color: subtitleColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (widget.message.isCallLog && !widget.message.isDeleted) {
+      return _buildCallLogBubble(context, isDark);
+    }
+
     final otherBgColor = isDark ? const Color(0xFF262433) : Colors.grey.shade200;
     final otherTextColor = isDark ? Colors.white : Colors.black87;
     final otherTimeColor = isDark ? Colors.white60 : Colors.black54;
@@ -387,29 +513,50 @@ class _MessageBubbleState extends State<MessageBubble> {
     final timeColor = widget.isMe ? Colors.white70 : otherTimeColor;
 
     Widget content;
-    switch (widget.message.messageType) {
-      case ChatMessageType.image:
-        content = _buildImageContent(context, textColor);
-        break;
-      case ChatMessageType.audio:
-        content = _buildAudioContent(context, textColor, timeColor);
-        break;
-      case ChatMessageType.file:
-        content = _buildFileContent(context, textColor, timeColor);
-        break;
-      default:
-        content = Text(
-          widget.message.message,
-          style: TextStyle(
-            fontSize: 15,
-            color: textColor,
-            height: 1.3,
+    if (widget.message.isDeleted) {
+      content = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.block_rounded, size: 15, color: timeColor),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              'This message was deleted',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontStyle: FontStyle.italic,
+                color: timeColor,
+              ),
+            ),
           ),
-        );
+        ],
+      );
+    } else {
+      switch (widget.message.messageType) {
+        case ChatMessageType.image:
+          content = _buildImageContent(context, textColor);
+          break;
+        case ChatMessageType.audio:
+          content = _buildAudioContent(context, textColor, timeColor);
+          break;
+        case ChatMessageType.file:
+          content = _buildFileContent(context, textColor, timeColor);
+          break;
+        default:
+          content = Text(
+            widget.message.message,
+            style: TextStyle(
+              fontSize: 15,
+              color: textColor,
+              height: 1.3,
+            ),
+          );
+      }
     }
 
-    return Align(
-      alignment: widget.isMe ? Alignment.topRight : Alignment.topLeft,
+    final bubble = GestureDetector(
+      onLongPress: widget.onLongPress,
+      onSecondaryTap: widget.onLongPress,
       child: Container(
         decoration: BoxDecoration(
           color: widget.isMe ? AppColors.appColor : otherBgColor,
@@ -427,17 +574,44 @@ class _MessageBubbleState extends State<MessageBubble> {
                   bottomLeft: Radius.circular(14),
                 ),
         ),
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         padding: EdgeInsets.symmetric(
-          horizontal: widget.message.messageType == ChatMessageType.image ? 8 : 14,
+          horizontal: (!widget.message.isDeleted &&
+                  widget.message.messageType == ChatMessageType.image)
+              ? 8
+              : 14,
           vertical: 8,
         ),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+        constraints:
+            BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.74),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: widget.isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          crossAxisAlignment:
+              widget.isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
-            if (!widget.isMe && widget.message.senderName.trim().isNotEmpty && widget.message.isMedia) ...[
+            if (!widget.message.isDeleted && widget.message.isForwarded) ...[
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.shortcut_rounded, size: 13, color: timeColor),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Forwarded',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontStyle: FontStyle.italic,
+                      fontWeight: FontWeight.w600,
+                      color: timeColor,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+            ],
+            if (!widget.isMe &&
+                !widget.message.isDeleted &&
+                widget.message.senderName.trim().isNotEmpty &&
+                widget.message.isMedia) ...[
               Text(
                 widget.message.senderName,
                 style: TextStyle(
@@ -453,6 +627,16 @@ class _MessageBubbleState extends State<MessageBubble> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (widget.message.isEdited && !widget.message.isDeleted) ...[
+                  Text(
+                    'Edited · ',
+                    style: TextStyle(
+                      color: timeColor,
+                      fontSize: 10,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
                 Text(
                   DateFormat('hh:mm a').format(
                     DateTime.fromMicrosecondsSinceEpoch(
@@ -464,17 +648,49 @@ class _MessageBubbleState extends State<MessageBubble> {
                     fontSize: 10,
                   ),
                 ),
-                if (widget.isMe) ...[
+                if (widget.isMe && !widget.message.isDeleted) ...[
                   const SizedBox(width: 4),
                   widget.message.isRead
-                      ? const Icon(Icons.done_all_rounded, size: 14, color: Color(0xFF29B6F6))
+                      ? const Icon(Icons.done_all_rounded,
+                          size: 14, color: Color(0xFF29B6F6))
                       : widget.message.isDelivered
-                          ? const Icon(Icons.done_all_rounded, size: 14, color: Colors.white70)
-                          : const Icon(Icons.done_rounded, size: 14, color: Colors.white70),
+                          ? const Icon(Icons.done_all_rounded,
+                              size: 14, color: Colors.white70)
+                          : const Icon(Icons.done_rounded,
+                              size: 14, color: Colors.white70),
                 ],
               ],
             ),
           ],
+        ),
+      ),
+    );
+
+    final actionButton = widget.onActionTap == null
+        ? const SizedBox(width: 6)
+        : InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: widget.onActionTap,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Icon(
+                Icons.more_vert_rounded,
+                size: 16,
+                color: isDark ? Colors.white38 : Colors.black38,
+              ),
+            ),
+          );
+
+    return Align(
+      alignment: widget.isMe ? Alignment.topRight : Alignment.topLeft,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: widget.isMe
+              ? [actionButton, Flexible(child: bubble)]
+              : [Flexible(child: bubble), actionButton],
         ),
       ),
     );

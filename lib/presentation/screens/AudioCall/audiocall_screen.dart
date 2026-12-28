@@ -26,6 +26,43 @@ class _PickUpAudioCallState extends State<PickUpAudioCall> {
   late AudioCallProvider audioCallProvider;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _signalSub;
   bool _isClosing = false;
+  bool _callLogged = false;
+  final DateTime _startedAt = DateTime.now();
+
+  void _logAudioCallOnce() {
+    if (_callLogged) return;
+    if (widget.userData["isCaller"] != true) return;
+    _callLogged = true;
+    final callerId = (widget.userData["callerId"] ?? "").toString().trim();
+    final receiverId =
+        (widget.userData["receiverId"] ?? widget.userData["id"] ?? "")
+            .toString()
+            .trim();
+    if (callerId.isEmpty || receiverId.isEmpty) return;
+    final stopwatchSec = audioCallProvider.stopwatch.elapsed.inSeconds;
+    final fallbackSec =
+        DateTime.now().difference(_startedAt).inSeconds.clamp(1, 86400);
+    final durationSec = stopwatchSec > 0 ? stopwatchSec : fallbackSec;
+    unawaited(
+      ChatServices.logCallEvent(
+        senderId: callerId,
+        senderName: (widget.userData["callerName"] ?? "User").toString(),
+        senderPic: (widget.userData["callerPic"] ?? "").toString(),
+        receiverId: receiverId,
+        receiverName: (widget.userData["targetName"] ??
+                widget.userData["name"] ??
+                "User")
+            .toString(),
+        receiverPic: (widget.userData["targetPic"] ??
+                widget.userData["pro_pic"] ??
+                "")
+            .toString(),
+        callType: "audio",
+        callStatus: "completed",
+        durationSec: durationSec,
+      ).catchError((_) {}),
+    );
+  }
 
   @override
   void initState() {
@@ -82,6 +119,7 @@ class _PickUpAudioCallState extends State<PickUpAudioCall> {
 
   void _endCallAndPop() {
     if (_isClosing) return;
+    _logAudioCallOnce();
     unawaited(isAudio(widget.channel, false).catchError((_) {}));
     final receiverId = (widget.userData["receiverId"] ?? widget.userData["id"] ?? "").toString().trim();
     if (receiverId.isNotEmpty) {
@@ -99,6 +137,7 @@ class _PickUpAudioCallState extends State<PickUpAudioCall> {
   void _closeOnce() {
     if (_isClosing) return;
     _isClosing = true;
+    _logAudioCallOnce();
     _signalSub?.cancel();
     WebCallHelper.stopRingtone();
     if (mounted && Navigator.canPop(context)) {
@@ -109,6 +148,7 @@ class _PickUpAudioCallState extends State<PickUpAudioCall> {
   @override
   void dispose() {
     _isClosing = true;
+    _logAudioCallOnce();
     _signalSub?.cancel();
     WebCallHelper.stopRingtone();
     unawaited(isAudio(widget.channel, false).catchError((_) {}));

@@ -6,6 +6,7 @@ class ChatMessageType {
   static const String image = 'image';
   static const String audio = 'audio';
   static const String file = 'file';
+  static const String call = 'call';
 
   static String normalize(String? raw) {
     final cleaned = (raw ?? '').trim().toLowerCase();
@@ -13,6 +14,7 @@ class ChatMessageType {
       case image:
       case audio:
       case file:
+      case call:
         return cleaned;
       default:
         return text;
@@ -241,9 +243,45 @@ class ChatMediaHelper {
       case ChatMessageType.file:
         final label = (fileName ?? '').trim();
         return label.isNotEmpty ? '📎 $label' : '📎 Attachment';
+      case ChatMessageType.call:
+        return trimmedCaption.isNotEmpty ? trimmedCaption : '📞 Call';
       default:
         return trimmedCaption;
     }
+  }
+
+  /// Formats a call duration in seconds as `MM:SS` or `HH:MM:SS`.
+  static String formatCallDuration(int? seconds) {
+    if (seconds == null || seconds <= 0) return '';
+    final hrs = seconds ~/ 3600;
+    final mins = (seconds % 3600) ~/ 60;
+    final secs = seconds % 60;
+    final mm = mins.toString().padLeft(2, '0');
+    final ss = secs.toString().padLeft(2, '0');
+    if (hrs > 0) {
+      return '${hrs.toString().padLeft(2, '0')}:$mm:$ss';
+    }
+    return '$mm:$ss';
+  }
+
+  /// Builds a concise, human-readable call log summary for chat bubbles and
+  /// chat-list previews (e.g. `📞 Voice call · 02:15`, `📹 Missed video call`).
+  static String callPreviewText({
+    required String callType,
+    required String callStatus,
+    int? durationSec,
+  }) {
+    final isVideo = callType.trim().toLowerCase() == 'video';
+    final status = callStatus.trim().toLowerCase();
+    final isMissed = status == 'missed' || status == 'declined' || status == 'cancelled';
+    if (isMissed) {
+      return isVideo ? '📹 Missed video call' : '📞 Missed voice call';
+    }
+    final dur = formatCallDuration(durationSec);
+    if (dur.isNotEmpty) {
+      return isVideo ? '📹 Video call · $dur' : '📞 Voice call · $dur';
+    }
+    return isVideo ? '📹 Video call' : '📞 Voice call';
   }
 
   static String formatFileSize(int? bytes) {

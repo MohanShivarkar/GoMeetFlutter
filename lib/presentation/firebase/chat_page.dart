@@ -202,6 +202,7 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
     appRouteObserver.unsubscribe(this);
     chattingProvider.cancelVoiceRecording();
     chattingProvider.stopAllAudio();
+    chattingProvider.cancelEditingMessage(silent: true);
     if (ChattingPage.activeChatUserId == widget.resiverUserId.toString()) {
       ChattingPage.activeChatUserId = null;
     }
@@ -281,7 +282,11 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                   Column(
                     children: [
                       Expanded(
-                        child: chattingProvider.buildMessageList(context: context, resiverUserId: widget.resiverUserId.toString()),
+                        child: chattingProvider.buildMessageList(
+                          context: context,
+                          resiverUserId: widget.resiverUserId.toString(),
+                          focusNode: _focusNode,
+                        ),
                       ),
                       if (isBlocked)
                         Container(
@@ -707,7 +712,21 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
 
         if (callType == "video") {
           if (!mounted) return;
-          Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId, targetUid: targetUid)));
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (c) => VideoCall(
+                channel: channelId,
+                targetUid: targetUid,
+                isCaller: true,
+                callerId: myUid,
+                callerName: myName,
+                callerPic: myPic,
+                targetName: targetName,
+                targetPic: ChatServices.firstProfileImage(widget.proPic),
+              ),
+            ),
+          );
         } else {
           if (!mounted) return;
           final callUserData = {
@@ -717,6 +736,12 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
             "senderName": targetName,
             "pro_pic": ChatServices.firstProfileImage(widget.proPic),
             "propic": ChatServices.firstProfileImage(widget.proPic),
+            "isCaller": true,
+            "callerId": myUid,
+            "callerName": myName,
+            "callerPic": myPic,
+            "targetName": targetName,
+            "targetPic": ChatServices.firstProfileImage(widget.proPic),
           };
           Navigator.push(context, MaterialPageRoute(builder: (c) => AudioCallingScreen(userData: callUserData, channel: channelId)));
         }
@@ -832,7 +857,21 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                         );
                         if (!mounted) return;
                         if (callType == "video") {
-                          Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId, targetUid: targetUid)));
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (c) => VideoCall(
+                                channel: channelId,
+                                targetUid: targetUid,
+                                isCaller: true,
+                                callerId: myUid,
+                                callerName: myName,
+                                callerPic: myPic,
+                                targetName: targetName,
+                                targetPic: ChatServices.firstProfileImage(widget.proPic),
+                              ),
+                            ),
+                          );
                         } else {
                           final callUserData = {
                             "id": targetUid,
@@ -841,6 +880,12 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                             "senderName": targetName,
                             "pro_pic": ChatServices.firstProfileImage(widget.proPic),
                             "propic": ChatServices.firstProfileImage(widget.proPic),
+                            "isCaller": true,
+                            "callerId": myUid,
+                            "callerName": myName,
+                            "callerPic": myPic,
+                            "targetName": targetName,
+                            "targetPic": ChatServices.firstProfileImage(widget.proPic),
                           };
                           Navigator.push(context, MaterialPageRoute(builder: (c) => AudioCallingScreen(userData: callUserData, channel: channelId)));
                         }
@@ -884,7 +929,21 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                       );
                       if (callType == "video") {
                         if (!mounted) return;
-                        Navigator.push(context, MaterialPageRoute(builder: (c) => VideoCall(channel: channelId, targetUid: targetUid)));
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (c) => VideoCall(
+                              channel: channelId,
+                              targetUid: targetUid,
+                              isCaller: true,
+                              callerId: myUid,
+                              callerName: myName,
+                              callerPic: myPic,
+                              targetName: targetName,
+                              targetPic: ChatServices.firstProfileImage(widget.proPic),
+                            ),
+                          ),
+                        );
                       } else {
                         if (!mounted) return;
                         final callUserData = {
@@ -894,6 +953,12 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                           "senderName": targetName,
                           "pro_pic": ChatServices.firstProfileImage(widget.proPic),
                           "propic": ChatServices.firstProfileImage(widget.proPic),
+                          "isCaller": true,
+                          "callerId": myUid,
+                          "callerName": myName,
+                          "callerPic": myPic,
+                          "targetName": targetName,
+                          "targetPic": ChatServices.firstProfileImage(widget.proPic),
                         };
                         Navigator.push(context, MaterialPageRoute(builder: (c) => AudioCallingScreen(userData: callUserData, channel: channelId)));
                       }
@@ -1104,6 +1169,94 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                             children: [
                               const SizedBox(height: 10),
                               Column(children: [
+                                InkWell(
+                                  onTap: () {
+                                    Navigator.pop(context);
+                                    showDialog<void>(
+                                      context: context,
+                                      builder: (BuildContext dCtx) => AlertDialog(
+                                        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(18),
+                                        ),
+                                        title: Text(
+                                          'Clear Chat?',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .headlineSmall
+                                              ?.copyWith(fontSize: 20),
+                                        ),
+                                        content: Text(
+                                          'This will clear all messages in this conversation from your view. ${widget.resiverUseremail} will still keep their copy.',
+                                          style: Theme.of(context).textTheme.bodySmall,
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () => Navigator.pop(dCtx),
+                                            child: Text(
+                                              AppLocalizations.of(context)?.translate("Cancel") ??
+                                                  "Cancel",
+                                            ),
+                                          ),
+                                          ElevatedButton(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: AppColors.appColor,
+                                              foregroundColor: Colors.white,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(20),
+                                              ),
+                                            ),
+                                            onPressed: () async {
+                                              Navigator.pop(dCtx);
+                                              final myUid = (homeProvider.uid ??
+                                                      homeProvider.userlocalDataOrNull?.userLogin?.id ??
+                                                      '')
+                                                  .toString()
+                                                  .trim();
+                                              if (myUid.isEmpty) return;
+                                              try {
+                                                await chatService.clearChatForUser(
+                                                  userId: myUid,
+                                                  otherUserId: widget.resiverUserId,
+                                                );
+                                                chattingProvider.cancelEditingMessage();
+                                                Fluttertoast.showToast(msg: 'Chat cleared');
+                                              } catch (e) {
+                                                debugPrint('Clear chat error: $e');
+                                                Fluttertoast.showToast(
+                                                  msg: 'Unable to clear chat. Please try again.',
+                                                );
+                                              }
+                                            },
+                                            child: const Text('Clear Chat'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.cleaning_services_outlined,
+                                        size: 20,
+                                        color: Theme.of(context).indicatorColor,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Flexible(
+                                        child: Text(
+                                          'Clear Chat',
+                                          style: Theme.of(context).textTheme.bodySmall!,
+                                          maxLines: 2,
+                                          softWrap: true,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Divider(color: Colors.grey.withOpacity(0.2)),
+                                const SizedBox(height: 10),
                                 InkWell(
                                   onTap: () {
                                     Navigator.pop(context);
