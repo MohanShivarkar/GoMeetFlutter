@@ -51,15 +51,35 @@ class _PremiumScreenState extends State<PremiumScreen> {
         handlePaymentSuccess: handlePaymentSuccess);
     BlocProvider.of<PremiumBloc>(context,listen: false).planDataApi(context).then((value) {
       BlocProvider.of<PremiumBloc>(context,listen: false).paymentGateway(context).then((value1) {
+        if (!mounted) return;
+        final plans = value.planData ?? [];
         final gateways = value1.paymentdata ?? [];
+        final prov = Provider.of<PremiumProvider>(context, listen: false);
         final rzpList = gateways.where((g) => g.id?.toString() == "1").toList();
         if (rzpList.isNotEmpty) {
-          final prov = Provider.of<PremiumProvider>(context, listen: false);
           prov.updateSelectPayment(1);
           prov.updatePaymentName(rzpList.first.title ?? "Razorpay");
           prov.updateAttributes(rzpList.first.attributes ?? "");
         }
-        BlocProvider.of<PremiumBloc>(context).completeApi(value.planData!, gateways);
+        // Auto-select the first upgradable active plan so CTA never reads FROM ₹0
+        final homeState = context.read<HomePageCubit>().state;
+        final currentPlanId = homeState is HomeCompleteState
+            ? (int.tryParse(homeState.homeData.planId.toString()) ?? 0)
+            : 0;
+        final activePlans = plans.where((p) => p.status == "1").toList();
+        if (activePlans.isNotEmpty) {
+          final preferred = activePlans.firstWhere(
+            (p) => (int.tryParse(p.id ?? '') ?? 0) > currentPlanId,
+            orElse: () => activePlans.last,
+          );
+          final prefId = int.tryParse(preferred.id ?? '') ?? -1;
+          final prefAmt = int.tryParse(preferred.amt ?? '') ?? 0;
+          if (prefId > 0) {
+            prov.updateSelectPlan(prefId);
+            prov.updateSelectPlanPrice(prefAmt);
+          }
+        }
+        BlocProvider.of<PremiumBloc>(context).completeApi(plans, gateways);
       });
     });
   }
@@ -119,7 +139,18 @@ void handleExternalWallet(ExternalWalletResponse response) {
 
 
 
-                       Expanded(child: MainButton(titleColor: state1.homeData.planId == premiumProvider.selectedPlan.toString()? AppColors.black : AppColors.white,bgColor: state1.homeData.planId == premiumProvider.selectedPlan.toString()? AppColors.borderColor : AppColors.appColor,title: "FROM ${Provider.of<HomeProvider>(context,listen: false).currency}${premiumProvider.selectedPlanPrice}",
+                       Expanded(child: MainButton(
+                         titleColor: state1.homeData.planId == premiumProvider.selectedPlan.toString()
+                             ? AppColors.black
+                             : AppColors.white,
+                         bgColor: state1.homeData.planId == premiumProvider.selectedPlan.toString()
+                             ? AppColors.borderColor
+                             : AppColors.appColor,
+                         title: state1.homeData.planId == premiumProvider.selectedPlan.toString()
+                             ? "ACTIVE PLAN"
+                             : (premiumProvider.selectedPlanPrice > 0
+                                 ? "CONTINUE · ${Provider.of<HomeProvider>(context, listen: false).currency}${premiumProvider.selectedPlanPrice}"
+                                 : "SELECT A PLAN"),
                         onTap:  state1.homeData.planId == premiumProvider.selectedPlan.toString() ? null :() {
 
 
@@ -128,7 +159,9 @@ void handleExternalWallet(ExternalWalletResponse response) {
                              state1.homeData.planId == premiumProvider.selectedPlan.toString() ? null :
                              showModalBottomSheet(
                                context: context,
-                               constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height - 300),
+                               constraints: BoxConstraints(
+                                 maxHeight: (MediaQuery.of(context).size.height * 0.62).clamp(320.0, 560.0),
+                               ),
                                isScrollControlled: true,
                                builder: (context) {
                                  return ClipRRect(
@@ -162,12 +195,24 @@ void handleExternalWallet(ExternalWalletResponse response) {
                                                    if (!mounted) return;
                                                    final msg = (verified['ResponseMsg'] ?? 'Plan Purchased Successfully!').toString();
                                                    Fluttertoast.showToast(msg: msg);
-                                                   Provider.of<HomeProvider>(this.context, listen: false).setSelectPage(0);
-                                                   Navigator.pushNamedAndRemoveUntil(
-                                                     this.context,
-                                                     BottomBar.bottomBarRoute,
-                                                     (route) => false,
-                                                   );
+                                                   final homeProv = Provider.of<HomeProvider>(this.context, listen: false);
+                                                   final uid = (homeProv.uid ?? homeProv.userlocalDataOrNull?.userLogin?.id ?? '').toString();
+                                                   if (uid.isNotEmpty) {
+                                                     Provider.of<PremiumProvider>(this.context, listen: false).planDataApi(this.context, uid);
+                                                   }
+                                                   this.context.read<HomePageCubit>().initforHome(this.context);
+                                                   WidgetsBinding.instance.addPostFrameCallback((_) {
+                                                     if (!mounted) return;
+                                                     final nav = Navigator.of(this.context);
+                                                     if (nav.canPop()) {
+                                                       nav.popUntil((route) => route.isFirst);
+                                                     } else {
+                                                       nav.pushNamedAndRemoveUntil(
+                                                         BottomBar.bottomBarRoute,
+                                                         (route) => false,
+                                                       );
+                                                     }
+                                                   });
                                                  },
                                                  onError: (err) {
                                                    Fluttertoast.showToast(msg: err);
@@ -875,18 +920,61 @@ void handleExternalWallet(ExternalWalletResponse response) {
                                       },
 
                                       child: Container(
-                                        padding: const EdgeInsets.all(20),
-                                        margin: const EdgeInsets.symmetric(horizontal: 20),
+                                        padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
+                                        margin: const EdgeInsets.symmetric(horizontal: 18),
                                         decoration: BoxDecoration(
                                           color: Theme.of(context).cardColor,
-                                            borderRadius: BorderRadius.circular(20),
-                                            border: Border.all(color: premiumProvider.selectedPlan == int.parse(state.planData[index].id!) ? AppColors.appColor : Theme.of(context).dividerTheme.color!,width:premiumProvider.selectedPlan == int.parse(state.planData[index].id!) ? 3 : 2)
+                                          borderRadius: BorderRadius.circular(20),
+                                          border: Border.all(
+                                            color: premiumProvider.selectedPlan == int.parse(state.planData[index].id!)
+                                                ? AppColors.appColor
+                                                : Theme.of(context).dividerTheme.color!,
+                                            width: premiumProvider.selectedPlan == int.parse(state.planData[index].id!) ? 2.5 : 1.5,
+                                          ),
                                         ),
                                         child: Row(
-                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          crossAxisAlignment: CrossAxisAlignment.center,
                                           children: [
-                                            // Text(state.planData[index].description.toString(),style: Theme.of(context).textTheme.bodyMedium),
-                                            Flexible(child: Text(state.planData[index].description.toString(),style: Theme.of(context).textTheme.bodyMedium,maxLines: 5000,)),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                                                    textBaseline: TextBaseline.alphabetic,
+                                                    children: [
+                                                      Text(
+                                                        "${Provider.of<HomeProvider>(context, listen: false).currency}${state.planData[index].amt}",
+                                                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                                              fontWeight: FontWeight.w800,
+                                                              color: AppColors.appColor,
+                                                            ),
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      Text(
+                                                        "/ ${state.planData[index].dayLimit} Days",
+                                                        style: Theme.of(context).textTheme.bodySmall,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  Text(
+                                                    state.planData[index].description.toString(),
+                                                    style: Theme.of(context).textTheme.bodyMedium,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Icon(
+                                              premiumProvider.selectedPlan == int.parse(state.planData[index].id!)
+                                                  ? Icons.check_circle_rounded
+                                                  : Icons.radio_button_unchecked_rounded,
+                                              color: premiumProvider.selectedPlan == int.parse(state.planData[index].id!)
+                                                  ? AppColors.appColor
+                                                  : Colors.grey,
+                                              size: 24,
+                                            ),
                                           ],
                                         ),
                                       ),

@@ -95,7 +95,13 @@ class WalleteProvider extends ChangeNotifier {
 
 
 
-  late WalletReportApiModel walletReportApiModel;
+  WalletReportApiModel walletReportApiModel = WalletReportApiModel(
+    walletitem: [],
+    wallet: '0',
+    responseCode: '',
+    result: '',
+    responseMsg: '',
+  );
   bool islaoding = false;
 
   Future walletreportApi({context}) async{

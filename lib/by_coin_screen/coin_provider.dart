@@ -21,7 +21,12 @@ import 'mygift_list_ api_model.dart';
 class ByCoinProvider extends ChangeNotifier {
 
   final Api _api = Api();
-  late ListPackageApiModel listPackageApiModel;
+  ListPackageApiModel listPackageApiModel = ListPackageApiModel(
+    packlist: [],
+    responseCode: '',
+    result: '',
+    responseMsg: '',
+  );
   bool isLoading = false;
 
 
@@ -122,7 +127,15 @@ class ByCoinProvider extends ChangeNotifier {
   }
 
 
-  late CoinReportApiModel coinReportApiModel;
+  CoinReportApiModel coinReportApiModel = CoinReportApiModel(
+    coinitem: [],
+    coin_amt: '0',
+    coin: '0',
+    responseCode: '',
+    result: '',
+    responseMsg: '',
+    coin_limit: '0',
+  );
 
   Future coinreportApi(context) async{
     Map data = {

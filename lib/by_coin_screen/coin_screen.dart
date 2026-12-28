@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:fluttertoast/fluttertoast.dart';
-import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart'
     if (dart.library.html) 'package:dating/stubs/razorpay_stub.dart';
@@ -381,7 +380,9 @@ class _ByCoiinState extends State<ByCoiin> {
                                                         switchValue = false;
                                                         showModalBottomSheet(
                                                           context: context,
-                                                          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height - 200),
+                                                          constraints: BoxConstraints(
+                                                            maxHeight: (MediaQuery.of(context).size.height * 0.68).clamp(340.0, 620.0),
+                                                          ),
                                                           isScrollControlled: true,
                                                           builder: (context) {
                                                             return StatefulBuilder(builder: (context, setState) {

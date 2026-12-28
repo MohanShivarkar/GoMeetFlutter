@@ -1,8 +1,70 @@
 // LoveCloud Razorpay Checkout.js Web Bridge
-// Supports Desktop Chrome/Edge, Android Chrome, iOS Safari, and Installed PWA.
+// Supports Desktop Chrome/Edge, Android Chrome, iOS Safari, and Installed PWA
+// with responsive viewport framing aligned to the LoveCloud PWA shell.
 (function () {
   var CHECKOUT_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
   var loadPromise = null;
+  var frameObserver = null;
+
+  function applyResponsiveFrameStyles() {
+    var containers = document.querySelectorAll('.razorpay-container');
+    if (!containers || !containers.length) return;
+    var isMobile = window.innerWidth <= 520;
+    containers.forEach(function (container) {
+      container.style.setProperty('display', 'flex', 'important');
+      container.style.setProperty('align-items', 'center', 'important');
+      container.style.setProperty('justify-content', 'center', 'important');
+      container.style.setProperty('padding', isMobile ? '0px' : '16px', 'important');
+      container.style.setProperty('box-sizing', 'border-box', 'important');
+      container.style.setProperty('background', 'rgba(9, 11, 16, 0.72)', 'important');
+
+      var iframe = container.querySelector('iframe.razorpay-checkout-frame, iframe');
+      if (iframe) {
+        iframe.style.setProperty('position', 'relative', 'important');
+        iframe.style.setProperty('top', 'auto', 'important');
+        iframe.style.setProperty('left', 'auto', 'important');
+        if (isMobile) {
+          iframe.style.setProperty('width', '100vw', 'important');
+          iframe.style.setProperty('max-width', '100vw', 'important');
+          iframe.style.setProperty('height', '100dvh', 'important');
+          iframe.style.setProperty('max-height', '100dvh', 'important');
+          iframe.style.setProperty('border-radius', '0px', 'important');
+          iframe.style.setProperty('box-shadow', 'none', 'important');
+        } else {
+          iframe.style.setProperty('width', '440px', 'important');
+          iframe.style.setProperty('max-width', 'calc(100vw - 32px)', 'important');
+          iframe.style.setProperty('height', 'min(90vh, 720px)', 'important');
+          iframe.style.setProperty('max-height', 'calc(100dvh - 32px)', 'important');
+          iframe.style.setProperty('border-radius', '20px', 'important');
+          iframe.style.setProperty('box-shadow', '0 24px 64px rgba(0, 0, 0, 0.5)', 'important');
+        }
+      }
+    });
+  }
+
+  function startFrameObserver() {
+    applyResponsiveFrameStyles();
+    if (!frameObserver && typeof MutationObserver !== 'undefined') {
+      frameObserver = new MutationObserver(function () {
+        applyResponsiveFrameStyles();
+      });
+      frameObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['style', 'class'],
+      });
+    }
+    window.addEventListener('resize', applyResponsiveFrameStyles);
+  }
+
+  function stopFrameObserver() {
+    if (frameObserver) {
+      frameObserver.disconnect();
+      frameObserver = null;
+    }
+    window.removeEventListener('resize', applyResponsiveFrameStyles);
+  }
 
   function ensureRazorpayLoaded() {
     if (typeof window.Razorpay === 'function') {
@@ -37,7 +99,6 @@
       if (existing) {
         existing.addEventListener('load', finishOk, { once: true });
         existing.addEventListener('error', finishErr, { once: true });
-        // Poll briefly in case script already finished before listener attached
         var poll = setInterval(function () {
           if (typeof window.Razorpay === 'function') {
             clearInterval(poll);
@@ -93,6 +154,7 @@
             handler: function (response) {
               if (settled) return;
               settled = true;
+              stopFrameObserver();
               if (typeof onSuccess === 'function') {
                 onSuccess(
                   (response && response.razorpay_payment_id) || '',
@@ -105,6 +167,7 @@
               ondismiss: function () {
                 if (settled) return;
                 settled = true;
+                stopFrameObserver();
                 if (typeof onError === 'function') {
                   onError(2, 'Payment cancelled.');
                 }
@@ -122,15 +185,20 @@
           rzp.on('payment.failed', function (resp) {
             if (settled) return;
             settled = true;
+            stopFrameObserver();
             var err = (resp && resp.error) || {};
             var msg = err.description || err.reason || 'Payment failed. Please try again.';
             if (typeof onError === 'function') {
               onError(3, msg);
             }
           });
+          startFrameObserver();
           rzp.open();
+          setTimeout(applyResponsiveFrameStyles, 50);
+          setTimeout(applyResponsiveFrameStyles, 250);
         })
         .catch(function (err) {
+          stopFrameObserver();
           if (typeof onError === 'function') {
             onError(1, (err && err.message) || 'Could not open Razorpay Checkout.');
           }

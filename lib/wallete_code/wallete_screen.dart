@@ -145,7 +145,9 @@ class _Wallete_ScreenState extends State<Wallete_Screen> {
                                 onTap: () {
                                   showModalBottomSheet(
                                     context: context,
-                                    constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height - 200),
+                                    constraints: BoxConstraints(
+                                      maxHeight: (MediaQuery.of(context).size.height * 0.68).clamp(340.0, 620.0),
+                                    ),
                                     isScrollControlled: true,
                                     builder: (context) {
                                       return ClipRRect(
