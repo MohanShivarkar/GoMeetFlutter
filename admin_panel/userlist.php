@@ -1,258 +1,230 @@
-<?php 
+<?php
 require 'inc/Header.php';
-if ($_SESSION['stype'] == 'Staff' && !in_array('Read', $ulist_per)) {
-    
-
-    
-    header('HTTP/1.1 401 Unauthorized');
-    ?>
-    <style>
-        .loader-wrapper {
-            display: none;
-        }
-    </style>
-    <?php
+if (($_SESSION['stype'] ?? '') === 'Staff' && !in_array('Read', $ulist_per, true)) {
+    http_response_code(401);
     require 'auth.php';
     exit();
 }
+
+$canUpdate = (($_SESSION['stype'] ?? '') === 'Admin') || in_array('Update', $ulist_per, true);
+$canWallet = (($_SESSION['stype'] ?? '') === 'Admin') || in_array('Update', $wallet_per, true);
+$canCoin = (($_SESSION['stype'] ?? '') === 'Admin') || in_array('Update', $coin_per, true);
+
+$filter = (string)($_GET['filter'] ?? 'all');
+$q = trim((string)($_GET['q'] ?? ''));
+
+$where = array('1=1');
+$types = '';
+$params = array();
+
+if ($filter === 'active') {
+    $where[] = 'u.status = 1';
+} elseif ($filter === 'suspended') {
+    $where[] = 'u.status = 0';
+} elseif ($filter === 'subscribed') {
+    $where[] = 'u.is_subscribe = 1';
+} elseif ($filter === 'pending_verify') {
+    $where[] = 'u.is_verify = 1';
+} elseif ($filter === 'verified') {
+    $where[] = 'u.is_verify = 2';
+}
+
+if ($q !== '') {
+    $where[] = '(u.name LIKE ? OR u.email LIKE ? OR u.mobile LIKE ? OR CAST(u.id AS CHAR) = ?)';
+    $like = '%' . $q . '%';
+    $types .= 'ssss';
+    $params[] = $like;
+    $params[] = $like;
+    $params[] = $like;
+    $params[] = $q;
+}
+
+$sql = "SELECT u.*, p.title AS plan_title
+        FROM tbl_user u
+        LEFT JOIN tbl_plan p ON p.id = u.plan_id
+        WHERE " . implode(' AND ', $where) . "
+        ORDER BY u.id DESC
+        LIMIT 300";
+
+$stmt = $dating->prepare($sql);
+if ($types !== '') {
+    $stmt->bind_param($types, ...$params);
+}
+$stmt->execute();
+$rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$stmt->close();
+
+$stats = array('total' => 0, 'active' => 0, 'suspended' => 0, 'pending_verify' => 0, 'verified' => 0);
+$sRes = $dating->query("SELECT
+    COUNT(*) AS total,
+    SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) AS active_cnt,
+    SUM(CASE WHEN status = 0 THEN 1 ELSE 0 END) AS susp_cnt,
+    SUM(CASE WHEN is_verify = 1 THEN 1 ELSE 0 END) AS pend_cnt,
+    SUM(CASE WHEN is_verify = 2 THEN 1 ELSE 0 END) AS ver_cnt
+  FROM tbl_user");
+if ($sRes && ($sRow = $sRes->fetch_assoc())) {
+    $stats['total'] = (int)$sRow['total'];
+    $stats['active'] = (int)$sRow['active_cnt'];
+    $stats['suspended'] = (int)$sRow['susp_cnt'];
+    $stats['pending_verify'] = (int)$sRow['pend_cnt'];
+    $stats['verified'] = (int)$sRow['ver_cnt'];
+}
 ?>
-    <!-- Loader ends-->
-    <!-- page-wrapper Start-->
     <div class="page-wrapper compact-wrapper" id="pageWrapper">
-      <!-- Page Header Start-->
-    <?php require 'inc/Navbar.php';?>
-      <!-- Page Header Ends-->
-      <!-- Page Body Start-->
+      <?php require 'inc/Navbar.php'; ?>
       <div class="page-body-wrapper">
-        <!-- Page Sidebar Start-->
-       <?php require 'inc/Sidebar.php';?>
-        <!-- Page Sidebar Ends-->
+        <?php require 'inc/Sidebar.php'; ?>
         <div class="page-body">
           <div class="container-fluid">
             <div class="page-title">
-              <div class="row">
+              <div class="row align-items-center">
                 <div class="col-sm-6">
-                  <h3><?php echo $lang['User_List_Management']; ?></h3>
+                  <h3><?php echo lc_h($lang['User_List_Management'] ?? 'User Management'); ?></h3>
                 </div>
-               
+                <div class="col-sm-6 text-end">
+                  <a href="selfie_verification.php?tab=pending" class="btn btn-warning btn-sm text-dark">
+                    <i class="fa-solid fa-user-check me-1"></i> Selfie Queue (<?php echo $stats['pending_verify']; ?>)
+                  </a>
+                </div>
               </div>
             </div>
           </div>
-          <!-- Container-fluid starts-->
-         <div class="container-fluid general-widget">
-            <div class="row">
-             
-             <div class="col-sm-12">
-                <div class="card">
-				<div class="card-body">
-				<div class="table-responsive">
-                <table class="display" id="basic-1">
-                        <thead>
-                           <tr>
-                                                <th><?php echo $lang['Sr_No.']; ?></th>
-                                                <th><?php echo $lang['Name']; ?></th>
-                                                <th><?php echo $lang['Email']; ?></th>
-                                                <th><?php echo $lang['mobile']; ?></th>
-                                                <th><?php echo $lang['Join_Date']; ?></th>
-												<?php 
-												if($_SESSION['stype'] == 'Staff')
-		{
-			if (in_array('Update', $ulist_per)) {
-			?>
-			<th><?php echo $lang['Status']; ?></th>
-			<?php
-			}			
-		}
-		else 
-		{
-												?>
-                                                <th><?php echo $lang['Status']; ?></th>
-												<?php } ?>
-												<th><?php echo $lang['Is_Subscribe?']; ?></th>
-												<th><?php echo $lang['Plan_Name']; ?></th>
-												<th><?php echo $lang['Start_Date']; ?></th>
-												<th><?php echo $lang['Expired_Date']; ?></th>
-												<th><?php echo $lang['Identity']; ?></th>
-												<th><?php echo $lang['Is_Verified?']; ?></th>
-												<th><?php echo $lang['Information']; ?></th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-										<?php 
-											 $stmt = $dating->query("SELECT * FROM `tbl_user` order by id desc");
-$i = 0;
-while($row = $stmt->fetch_assoc())
-{
-	$pname = $dating->query("select title from tbl_plan where id=".$row['plan_id']."")->fetch_assoc();
-	
-	$i = $i + 1;
-											?>
-                                            <tr>
-                                                <td><?php echo $i;?></td>
-                                                <td><?php echo htmlspecialchars($row['name']);?></td>
-												<td><?php echo htmlspecialchars($row['email']);?></td>
-												<td><?php echo $row['ccode'].$row['mobile'];?></td>
-												<td><?php echo $row['rdate'];?></td>
-												<?php 
-												if($_SESSION['stype'] == 'Staff')
-		{
-			if (in_array('Update', $ulist_per)) {
-				?>
-				
-												<?php if($row['status'] == 1) { ?>
-												
-                                                <td><span  data-id="<?php echo $row['id'];?>" data-status="0" data-type="update_status" coll-type="userstatus" class="drop badge badge-danger"><?php echo $lang['Make_Deactive']; ?></span></td>
-												<?php } else { ?>
-												
-												<td>
-												<span data-id="<?php echo $row['id'];?>" data-status="1" data-type="update_status" coll-type="userstatus" class="badge drop  badge-success"><?php echo $lang['Make_Active']; ?></span></td>
-												<?php } ?>
-												<?php 
-									   }			
-		}
-		else 
-		{
-			?>
-			
-			<?php if($row['status'] == 1) { ?>
-												
-                                                <td><span  data-id="<?php echo $row['id'];?>" data-status="0" data-type="update_status" coll-type="userstatus" class="drop badge badge-danger"><?php echo $lang['Make_Deactive']; ?></span></td>
-												<?php } else { ?>
-												
-												<td>
-												<span data-id="<?php echo $row['id'];?>" data-status="1" data-type="update_status" coll-type="userstatus" class="badge drop  badge-success"><?php echo $lang['Make_Active']; ?></span></td>
-												<?php } ?>
-												
-			<?php } ?>
-												
-												
-												
-												<?php if($row['is_subscribe'] == 1) { ?>
-												
-                                                <td><span    class=" badge badge-success"><?php echo $lang['Subscribe']; ?></span></td>
-												<?php } else { ?>
-												
-												<td>
-												<span class="badge   badge-danger"><?php echo $lang['Not_Subscribe']; ?></span></td>
-												<?php } ?>
-												
-												
-												<?php
-if(empty($pname['title']))
-	{
-		?>
-		<td>
-												<span class="badge   badge-danger"><?php echo $lang['Not_Subscribe']; ?></span></td>
-		<?php 
-		
-	}
-	else 
-	{
-		?>
-		<td><span    class=" badge badge-success"><?php echo $pname['title']; ?></span></td>
-		<?php 
-		
-	}	
-?>	
 
-
-<?php
-if(empty($row['plan_start_date']))
-	{
-		
-		?>
-		<td>
-												<span class="badge   badge-danger"><?php echo $lang['Not_Subscribe']; ?></span></td>
-		<?php 
-		
-	}
-	else 
-	{
-		$dt = new DateTime($row['plan_start_date']);
-		?>
-		<td><span    class=" badge badge-success"><?php echo $dt->format('jS M Y, g:i A'); ?></span></td>
-		<?php 
-		
-	}	
-?>	
-
-<?php
-if(empty($row['plan_end_date']))
-	{
-		
-		?>
-		<td>
-												<span class="badge   badge-danger"><?php echo $lang['Not_Subscribe']; ?></span></td>
-		<?php 
-		
-	}
-	else 
-	{
-		$dts = new DateTime($row['plan_end_date']);
-		?>
-		<td><span    class=" badge badge-success"><?php echo $dts->format('jS M Y, g:i A'); ?></span></td>
-		<?php 
-		
-	}	
-?>	
-
-<td><?php if(empty($row['identity_picture'])) {echo 'not upload';}else {?><img src="<?php echo $row['identity_picture'];?>" width="100px"/> <?php } ?></td>
-<td><?php if($row['is_verify'] == 1){?><span  data-id="<?php echo $row['id'];?>" data-status="2" data-type="update_status" coll-type="verifystatus" class="drop badge badge-success"><?php echo $lang['Approve']; ?></span>
-<span  data-id="<?php echo $row['id'];?>" data-status="0" data-type="update_status" coll-type="verifystatus" class="drop badge badge-danger"><?php echo $lang['Reject']; ?></span> <?php } else if($row['is_verify'] == 2) {echo 'Approved';}else {echo 'Wait For Upload';}?></td>
-												
-												<td>
-												<a href="user_info.php?user_id=<?php echo $row['id'];?>">
-												<svg width="25" height="25" viewBox="0 0 25 25" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g clip-path="url(#clip0_1188_24830)">
-<path d="M12.9076 13.026C14.9782 13.026 16.6569 11.3474 16.6569 9.27669C16.6569 7.20599 14.9782 5.52734 12.9076 5.52734C10.8368 5.52734 9.1582 7.20599 9.1582 9.27669C9.1582 11.3474 10.8368 13.026 12.9076 13.026Z" fill="white"/>
-<path d="M19.2585 20.664C17.4812 21.9739 15.2847 22.748 12.9073 22.748C10.53 22.748 8.33353 21.9739 6.55615 20.664C6.91012 19.3309 7.67574 18.1396 8.74867 17.2626C9.92231 16.3033 11.3915 15.7793 12.9073 15.7793C14.4232 15.7793 15.8924 16.3033 17.066 17.2626C18.1389 18.1396 18.9046 19.3309 19.2585 20.664Z" fill="white"/>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M19.2591 20.6623C21.9063 18.7112 23.6238 15.5713 23.6238 12.0304C23.6238 6.11215 18.8261 1.31445 12.9078 1.31445C6.98959 1.31445 2.19189 6.11215 2.19189 12.0304C2.19189 15.5713 3.90933 18.7112 6.55666 20.6623C6.91062 19.3292 7.67623 18.138 8.74916 17.261C9.92281 16.3017 11.392 15.7776 12.9078 15.7776C14.4237 15.7776 15.8929 16.3017 17.0665 17.261C18.1395 18.138 18.905 19.3292 19.2591 20.6623ZM12.9079 13.0248C14.9786 13.0248 16.6572 11.3462 16.6572 9.27546C16.6572 7.20474 14.9786 5.52611 12.9079 5.52611C10.8371 5.52611 9.15851 7.20474 9.15851 9.27546C9.15851 11.3462 10.8371 13.0248 12.9079 13.0248Z" fill="#9610FF"/>
-<path d="M12.9078 22.7463C18.8261 22.7463 23.6238 17.9487 23.6238 12.0304C23.6238 6.11215 18.8261 1.31445 12.9078 1.31445C6.98959 1.31445 2.19189 6.11215 2.19189 12.0304C2.19189 17.9487 6.98959 22.7463 12.9078 22.7463Z" stroke="black" stroke-width="1.71455" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M12.9076 13.026C14.9782 13.026 16.6569 11.3474 16.6569 9.27669C16.6569 7.20599 14.9782 5.52734 12.9076 5.52734C10.8368 5.52734 9.1582 7.20599 9.1582 9.27669C9.1582 11.3474 10.8368 13.026 12.9076 13.026Z" stroke="black" stroke-width="1.71455" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M19.2585 20.664C17.4812 21.9739 15.2847 22.748 12.9073 22.748C10.53 22.748 8.33353 21.9739 6.55615 20.664C6.91012 19.3309 7.67574 18.1396 8.74867 17.2626C9.92231 16.3033 11.3915 15.7793 12.9073 15.7793C14.4232 15.7793 15.8924 16.3033 17.066 17.2626C18.1389 18.1396 18.9046 19.3309 19.2585 20.664Z" stroke="black" stroke-width="1.71455" stroke-linecap="round" stroke-linejoin="round"/>
-</g>
-<defs>
-<clipPath id="clip0_1188_24830">
-<rect width="24.0037" height="24.0037" fill="white" transform="translate(0.905762 0.0292969)"/>
-</clipPath>
-</defs>
-</svg>
-
-</a>
-</td>
-												</tr>
-												
-												
-<?php } ?>
-                                            
-                                        </tbody>
-                      </table>
-					  </div>
-					  </div>
-				 
-                </div>
-              
-                
+          <div class="container-fluid general-widget">
+            <!-- Quick Filter & Search Bar -->
+            <div class="card mb-3">
+              <div class="card-body py-3">
+                <form method="GET" action="userlist.php" class="row g-2 align-items-center">
+                  <div class="col-md-5">
+                    <input type="text" name="q" class="form-control" value="<?php echo lc_h($q); ?>" placeholder="Search by ID, name, email, or phone...">
+                  </div>
+                  <div class="col-md-4">
+                    <select name="filter" class="form-control">
+                      <option value="all" <?php echo $filter === 'all' ? 'selected' : ''; ?>>All Users (<?php echo $stats['total']; ?>)</option>
+                      <option value="active" <?php echo $filter === 'active' ? 'selected' : ''; ?>>Active (<?php echo $stats['active']; ?>)</option>
+                      <option value="suspended" <?php echo $filter === 'suspended' ? 'selected' : ''; ?>>Suspended (<?php echo $stats['suspended']; ?>)</option>
+                      <option value="subscribed" <?php echo $filter === 'subscribed' ? 'selected' : ''; ?>>Subscribed Premium</option>
+                      <option value="pending_verify" <?php echo $filter === 'pending_verify' ? 'selected' : ''; ?>>Pending Selfie Review (<?php echo $stats['pending_verify']; ?>)</option>
+                      <option value="verified" <?php echo $filter === 'verified' ? 'selected' : ''; ?>>Verified (<?php echo $stats['verified']; ?>)</option>
+                    </select>
+                  </div>
+                  <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-grow-1"><i class="fa-solid fa-magnifying-glass me-1"></i> Filter</button>
+                    <a href="userlist.php" class="btn btn-outline-secondary">Reset</a>
+                  </div>
+                </form>
               </div>
-              
-              
-              
-              
-              
-              
-              
+            </div>
+
+            <div class="card">
+              <div class="card-body">
+                <div class="table-responsive">
+                  <table class="table table-hover align-middle" id="basic-1">
+                    <thead>
+                      <tr>
+                        <th>ID</th>
+                        <th>User</th>
+                        <th>Contact</th>
+                        <th>Balance</th>
+                        <th>Plan</th>
+                        <th>Selfie / Verification</th>
+                        <?php if ($canUpdate): ?><th>Account Status</th><?php endif; ?>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <?php foreach ($rows as $row):
+                        $pic = trim((string)($row['profile_pic'] ?? ''));
+                        if ($pic === '' && !empty($row['other_pic'])) {
+                            $parts = explode('$;', (string)$row['other_pic']);
+                            $pic = trim((string)($parts[0] ?? ''));
+                        }
+                        $selfie = trim((string)($row['identity_picture'] ?? ''));
+                      ?>
+                      <tr>
+                        <td><strong>#<?php echo (int)$row['id']; ?></strong></td>
+                        <td>
+                          <div class="d-flex align-items-center gap-2">
+                            <?php if ($pic !== ''): ?>
+                              <img src="<?php echo lc_h($pic); ?>" alt="" class="rounded-circle" style="width:40px;height:40px;object-fit:cover;">
+                            <?php endif; ?>
+                            <div>
+                              <div class="fw-bold">
+                                <?php echo lc_h($row['name']); ?>
+                                <?php if ((int)$row['is_verify'] === 2): ?>
+                                  <i class="fa-solid fa-circle-check text-primary ms-1" title="Verified"></i>
+                                <?php endif; ?>
+                              </div>
+                              <div class="small text-muted">Joined <?php echo lc_h(substr((string)$row['rdate'], 0, 10)); ?></div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <div class="small"><?php echo lc_h($row['email']); ?></div>
+                          <div class="small text-muted"><?php echo lc_h($row['ccode'] . $row['mobile']); ?></div>
+                        </td>
+                        <td>
+                          <div class="small"><strong>Wallet:</strong> <?php echo number_format((float)$row['wallet'], 2) . ' ' . lc_h($set['currency'] ?? ''); ?></div>
+                          <div class="small"><strong>Coins:</strong> <?php echo (float)$row['coin']; ?></div>
+                        </td>
+                        <td>
+                          <?php if ((int)$row['is_subscribe'] === 1 && !empty($row['plan_title'])): ?>
+                            <span class="badge bg-success"><?php echo lc_h($row['plan_title']); ?></span>
+                            <?php if (!empty($row['plan_end_date'])): ?>
+                              <div class="small text-muted">Ends <?php echo lc_h(substr((string)$row['plan_end_date'], 0, 10)); ?></div>
+                            <?php endif; ?>
+                          <?php else: ?>
+                            <span class="badge bg-light text-dark border">Free</span>
+                          <?php endif; ?>
+                        </td>
+                        <td>
+                          <?php if ($selfie !== ''): ?>
+                            <a href="<?php echo lc_h($selfie); ?>" target="_blank" rel="noopener">
+                              <img src="<?php echo lc_h($selfie); ?>" alt="Selfie" class="rounded border me-1" style="width:44px;height:44px;object-fit:cover;">
+                            </a>
+                          <?php endif; ?>
+                          <?php if ((int)$row['is_verify'] === 1): ?>
+                            <?php if ($canUpdate): ?>
+                              <span data-id="<?php echo (int)$row['id']; ?>" data-status="approve" data-type="selfie_verify" data-confirm="Approve verification for <?php echo lc_h($row['name']); ?>?" class="drop badge bg-success">Approve</span>
+                              <span data-id="<?php echo (int)$row['id']; ?>" data-status="reject" data-type="selfie_verify" data-prompt-note="1" data-prompt-label="Rejection reason:" class="drop badge bg-danger">Reject</span>
+                            <?php else: ?>
+                              <span class="badge bg-warning text-dark">Pending</span>
+                            <?php endif; ?>
+                          <?php elseif ((int)$row['is_verify'] === 2): ?>
+                            <span class="badge bg-primary">Verified</span>
+                          <?php else: ?>
+                            <span class="badge bg-secondary">Unverified</span>
+                          <?php endif; ?>
+                        </td>
+                        <?php if ($canUpdate): ?>
+                        <td>
+                          <?php if ((int)$row['status'] === 1): ?>
+                            <span data-id="<?php echo (int)$row['id']; ?>" data-status="0" data-type="update_status" coll-type="userstatus" data-confirm="Suspend user #<?php echo (int)$row['id']; ?> and revoke all active sessions?" class="drop badge bg-success" title="Click to suspend">Active (Suspend)</span>
+                          <?php else: ?>
+                            <span data-id="<?php echo (int)$row['id']; ?>" data-status="1" data-type="update_status" coll-type="userstatus" data-confirm="Reactivate user #<?php echo (int)$row['id']; ?>?" class="drop badge bg-danger" title="Click to activate">Suspended (Activate)</span>
+                          <?php endif; ?>
+                        </td>
+                        <?php endif; ?>
+                        <td class="text-nowrap">
+                          <a href="user_info.php?user_id=<?php echo (int)$row['id']; ?>" class="btn btn-outline-primary btn-xs">Profile</a>
+                          <?php if ($canWallet): ?>
+                            <a href="wallet_manage.php?id=<?php echo (int)$row['id']; ?>" class="btn btn-outline-info btn-xs">Wallet</a>
+                          <?php endif; ?>
+                          <?php if ($canCoin): ?>
+                            <a href="coin_manage.php?id=<?php echo (int)$row['id']; ?>" class="btn btn-outline-warning btn-xs">Coins</a>
+                          <?php endif; ?>
+                        </td>
+                      </tr>
+                      <?php endforeach; ?>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </div>
-          <!-- Container-fluid Ends-->
         </div>
-        <!-- footer start-->
-       
       </div>
     </div>
-    <!-- latest jquery-->
-   <?php require 'inc/Footer.php'; ?>
-    <!-- login js-->
+    <?php require 'inc/Footer.php'; ?>
   </body>
-
-
 </html>

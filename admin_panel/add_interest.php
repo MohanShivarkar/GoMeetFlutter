@@ -67,7 +67,8 @@ if ($_SESSION['stype'] == 'Staff' && !in_array('Write', $interest_per)) {
                  <?php 
 				 if(isset($_GET['id']))
 				 {
-					 $data = $dating->query("select * from tbl_interest where id=".$_GET['id']."")->fetch_assoc();
+					 $editId = (int)$_GET['id'];
+					 $data = $dating->query("SELECT * FROM tbl_interest WHERE id=" . $editId . " LIMIT 1")->fetch_assoc();
 					 ?>
 					 <form method="post" enctype="multipart/form-data">
                                     
@@ -82,7 +83,7 @@ if ($_SESSION['stype'] == 'Staff' && !in_array('Write', $interest_per)) {
 											<img src="<?php echo $data['img']?>" width="100px"/>
 											<input type="hidden" name="type" value="edit_interest"/>
 											
-										<input type="hidden" name="id" value="<?php echo $_GET['id'];?>"/>
+										<input type="hidden" name="id" value="<?php echo (int)$_GET['id'];?>"/>
                                         </div>
 										
 										<div class="form-group mb-3">

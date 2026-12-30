@@ -1,16 +1,6 @@
- <?php 
-if(isset($_SESSION['datingname']))
-{
-	
-}
-else 
-{
-	?>
-	<script>
-	window.location.href="/";
-	</script>
-	<?php 
-}
+<?php
+require_once __DIR__ . '/AdminAuth.php';
+lc_admin_require_auth(false, false);
 ?>
  <div class="sidebar-wrapper">
           <div>
@@ -66,6 +56,12 @@ else
 
 
  </i><span><?php echo $lang['Dashboard']; ?></span></a></li>
+
+                      <li class="sidebar-list"><a class="sidebar-link sidebar-title link-nav" href="revenue.php"><i class="fa-solid fa-chart-line text-white me-2"></i><span>Revenue &amp; Orders</span></a></li>
+
+                      <li class="sidebar-list"><a class="sidebar-link sidebar-title link-nav" href="selfie_verification.php"><i class="fa-solid fa-user-check text-white me-2"></i><span>Selfie Verification</span></a></li>
+
+                      <li class="sidebar-list"><a class="sidebar-link sidebar-title link-nav" href="razorpay_settings.php"><i class="fa-solid fa-bolt text-white me-2"></i><span>Razorpay Live Switch</span></a></li>
 					  
                       <li class="sidebar-list"><a class="sidebar-link sidebar-title" href="javascript:void(0)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g clip-path="url(#clip0_7105_5127)">
@@ -391,6 +387,12 @@ else
 
 
  </i><span><?php echo $lang['Dashboard']; ?></span></a></li>
+
+                      <li class="sidebar-list"><a class="sidebar-link sidebar-title link-nav" href="revenue.php"><i class="fa-solid fa-chart-line text-white me-2"></i><span>Revenue &amp; Orders</span></a></li>
+
+                      <li class="sidebar-list"><a class="sidebar-link sidebar-title link-nav" href="selfie_verification.php"><i class="fa-solid fa-user-check text-white me-2"></i><span>Selfie Verification</span></a></li>
+
+                      <li class="sidebar-list"><a class="sidebar-link sidebar-title link-nav" href="razorpay_settings.php"><i class="fa-solid fa-bolt text-white me-2"></i><span>Razorpay Live Switch</span></a></li>
 					  
 					  <?php 
 					 if($interest_per[0]== "")

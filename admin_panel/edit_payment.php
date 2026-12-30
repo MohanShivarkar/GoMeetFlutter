@@ -51,19 +51,28 @@ if(isset($_GET['id']))
 				<?php 
 					if(isset($_GET['id']))
 					{
-						
-						
-						 $query = "select * from tbl_payment_list where id=".$_GET['id'];
-		  $data = $dating->query($query)->fetch_assoc();
+						$payId = (int)$_GET['id'];
+						$pStmt = $dating->prepare("SELECT * FROM tbl_payment_list WHERE id = ? LIMIT 1");
+						$pStmt->bind_param('i', $payId);
+						$pStmt->execute();
+						$data = $pStmt->get_result()->fetch_assoc();
+						$pStmt->close();
+						if (!$data) { header('Location: paymentlist.php'); exit(); }
 						?>
+						<?php if ($payId === 1): ?>
+						<div class="alert alert-info d-flex justify-content-between align-items-center">
+							<span><strong>Razorpay Gateway:</strong> Use the dedicated Live/Test Switch to safely configure your Key Secret and Webhook Secret without exposing secrets here.</span>
+							<a href="razorpay_settings.php" class="btn btn-sm btn-primary ms-2 text-nowrap">Open Razorpay Live Switch</a>
+						</div>
+						<?php endif; ?>
 						
 						<form method="POST" enctype="multipart/form-data">
 								
 								<div class="form-group mb-3">
-                                            <label><?php echo $lang['Payment_Gateway_Name'];?></label>
-                                            <input type="text" class="form-control " disabled placeholder="<?php echo $lang['Enter_Payment_Gateway_Name'];?>" value="<?php echo $data['title'];?>" name="cname" required="">
+                                            <label><?php echo lc_h($lang['Payment_Gateway_Name'] ?? 'Gateway Name');?></label>
+                                            <input type="text" class="form-control " disabled placeholder="<?php echo lc_h($lang['Enter_Payment_Gateway_Name'] ?? '');?>" value="<?php echo lc_h($data['title']);?>" name="cname" required="">
 											 <input type="hidden" name="type" value="edit_payment"/>
-										<input type="hidden" name="id" value="<?php echo $_GET['id'];?>"/>
+										<input type="hidden" name="id" value="<?php echo $payId;?>"/>
                                         </div>
 										
 										<div class="form-group mb-3">

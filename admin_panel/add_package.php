@@ -68,7 +68,8 @@ if ($_SESSION['stype'] == 'Staff' && !in_array('Write', $package_per)) {
                  <?php 
 				 if(isset($_GET['id']))
 				 {
-					 $data = $dating->query("select * from tbl_package where id=".$_GET['id']."")->fetch_assoc();
+					 $editId = (int)$_GET['id'];
+					 $data = $dating->query("SELECT * FROM tbl_package WHERE id=" . $editId . " LIMIT 1")->fetch_assoc();
 					 ?>
 					 <form method="POST"  enctype="multipart/form-data">
 								
@@ -86,7 +87,7 @@ if ($_SESSION['stype'] == 'Staff' && !in_array('Write', $package_per)) {
                                     
                                   <input type="text" class="form-control" placeholder="<?php echo $lang['Amount']; ?>" value="<?php echo $data['amt'];?>" name="amt">
                                 <input type="hidden" name="type" value="edit_package"/>
-										<input type="hidden" name="id" value="<?php echo $_GET['id'];?>"/>
+										<input type="hidden" name="id" value="<?php echo (int)$_GET['id'];?>"/>
 								</div>
 								
                                     

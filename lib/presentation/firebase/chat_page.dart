@@ -1229,6 +1229,7 @@ class _ChattingPageState extends State<ChattingPage> with RouteAware {
                                                   otherUserId: widget.resiverUserId,
                                                 );
                                                 chattingProvider.cancelEditingMessage();
+                                                chattingProvider.cancelReplyingMessage();
                                                 Fluttertoast.showToast(msg: 'Chat cleared');
                                               } catch (e) {
                                                 debugPrint('Clear chat error: $e');

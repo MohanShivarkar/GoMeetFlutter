@@ -26,7 +26,8 @@ $isStatelessApi = (
 // Stateless REST APIs authenticate via Bearer tokens in tbl_user_sessions,
 // so skipping session_start() eliminates session file-lock serialization under load.
 if (!$isStatelessApi && PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
-    session_start();
+    require_once __DIR__ . '/AdminAuth.php';
+    lc_admin_start_session();
 }
 
 if (!$isStatelessApi && isset($_SESSION['sel_lan'])) {

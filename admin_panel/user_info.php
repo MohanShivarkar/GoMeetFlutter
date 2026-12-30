@@ -19,9 +19,21 @@ require 'inc/Header.php';
                 <div class="col-sm-6">
                   <h3><?php echo $lang['User_Info_Management']; ?></h3>
                 </div>
-               <?php $userinfo = $dating->query("select * from tbl_user where id=".$_GET["user_id"]."")->fetch_assoc();?>
-              <?php $img =  explode('$;',$userinfo['other_pic']);?>
-			  <?php $goal = $dating->query("select * from relation_goal where id=".$userinfo["relation_goal"]."")->fetch_assoc();?>
+               <?php
+               $targetUserId = (int)($_GET['user_id'] ?? 0);
+               $uStmt = $dating->prepare("SELECT * FROM tbl_user WHERE id = ? LIMIT 1");
+               $uStmt->bind_param('i', $targetUserId);
+               $uStmt->execute();
+               $userinfo = $uStmt->get_result()->fetch_assoc() ?: array();
+               $uStmt->close();
+               $img = !empty($userinfo['other_pic']) ? explode('$;', (string)$userinfo['other_pic']) : array();
+               $goalId = (int)($userinfo['relation_goal'] ?? 0);
+               $gStmt = $dating->prepare("SELECT * FROM relation_goal WHERE id = ? LIMIT 1");
+               $gStmt->bind_param('i', $goalId);
+               $gStmt->execute();
+               $goal = $gStmt->get_result()->fetch_assoc() ?: array('title' => '', 'subtitle' => '');
+               $gStmt->close();
+               ?>
 		 
 			 </div>
             </div>
@@ -172,7 +184,11 @@ $formatted_date = date('jS M Y', $timestamp);
                                 <div class="col-sm-6">
                                   <div class="your-details your-details-xs">
                                     <h6 class="f-w-600"><?php echo $lang['Religion']; ?>:</h6>
-                                    <p class="mb-0"><?php $Religion = $dating->query("SELECT * FROM `tbl_religion` where id=".$userinfo['religion']."")->fetch_assoc();echo $Religion['title'];?></p>
+                                    <p class="mb-0"><?php
+                                    $relId = (int)($userinfo['religion'] ?? 0);
+                                    $relRow = $relId > 0 ? $dating->query("SELECT title FROM `tbl_religion` WHERE id={$relId} LIMIT 1")->fetch_assoc() : null;
+                                    echo lc_h($relRow['title'] ?? '');
+                                    ?></p>
                                   </div>
                                 </div>
 								
@@ -198,8 +214,9 @@ $formatted_date = date('jS M Y', $timestamp);
                           </div>
                         </div>
                         
-<?php if($userinfo['is_subscribe'] == 1) {
-	$pinfo = $dating->query("SELECT * from tbl_plan where id=".$userinfo['plan_id']."")->fetch_assoc();
+<?php if(!empty($userinfo['is_subscribe']) && (int)$userinfo['is_subscribe'] === 1) {
+	$planIdInt = (int)($userinfo['plan_id'] ?? 0);
+	$pinfo = $planIdInt > 0 ? ($dating->query("SELECT * FROM tbl_plan WHERE id={$planIdInt} LIMIT 1")->fetch_assoc() ?: array('title' => '')) : array('title' => '');
 	?>
 <div class="col-sm-12">
                           <div class="card">
@@ -258,16 +275,18 @@ $formatted_date = date('jS M Y', $timestamp);
                                 <div class="pepole-knows">
                                   <ul>
 								  <?php 
-								  $interest = $dating->query("SELECT * from tbl_interest where id IN(".$userinfo['interest'].")");
-								  while($row = $interest->fetch_assoc())
-								  {
+								  $intIds = array_values(array_filter(array_map('intval', explode(',', (string)($userinfo['interest'] ?? ''))), function($v){ return $v > 0; }));
+								  if (!empty($intIds)) {
+								      $interest = $dating->query("SELECT * FROM tbl_interest WHERE id IN(" . implode(',', $intIds) . ")");
+								      while($interest && ($row = $interest->fetch_assoc()))
+								      {
 								  ?>
                                     <li>
-                                      <div class="add-friend text-center"><img class="img-60 img-fluid rounded-circle" alt="" src="<?php echo $row["img"]; ?>"><span class="d-block f-w-600"><?php echo $row["title"]; ?></span>
+                                      <div class="add-friend text-center"><img class="img-60 img-fluid rounded-circle" alt="" src="<?php echo lc_h($row["img"]); ?>"><span class="d-block f-w-600"><?php echo lc_h($row["title"]); ?></span>
                                         
                                       </div>
                                     </li>
-								  <?php } ?>
+								  <?php } } ?>
                                     
                                   </ul>
                                 </div>
@@ -287,16 +306,18 @@ $formatted_date = date('jS M Y', $timestamp);
                                 <div class="pepole-knows">
                                   <ul>
 								  <?php 
-								  $language = $dating->query("SELECT * from tbl_language where id IN(".$userinfo['language'].")");
-								  while($rows = $language->fetch_assoc())
-								  {
+								  $langIds = array_values(array_filter(array_map('intval', explode(',', (string)($userinfo['language'] ?? ''))), function($v){ return $v > 0; }));
+								  if (!empty($langIds)) {
+								      $language = $dating->query("SELECT * FROM tbl_language WHERE id IN(" . implode(',', $langIds) . ")");
+								      while($language && ($rows = $language->fetch_assoc()))
+								      {
 								  ?>
                                     <li>
-                                      <div class="add-friend text-center"><img class="img-60 img-fluid rounded-circle" alt="" src="<?php echo $rows["img"]; ?>"><span class="d-block f-w-600"><?php echo $rows["title"]; ?></span>
+                                      <div class="add-friend text-center"><img class="img-60 img-fluid rounded-circle" alt="" src="<?php echo lc_h($rows["img"]); ?>"><span class="d-block f-w-600"><?php echo lc_h($rows["title"]); ?></span>
                                         
                                       </div>
                                     </li>
-								  <?php } ?>
+								  <?php } } ?>
                                     
                                   </ul>
                                 </div>
@@ -341,10 +362,12 @@ $formatted_date = date('jS M Y', $timestamp);
 		}
     </style>
 	
-	 <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDNuJFHTBoAJeSsDdJhyuQrpkDo5_bl6As&callback=initMap" async defer></script>
+	 <?php if (!empty($set['map_key'])): ?>
+	 <script src="https://maps.googleapis.com/maps/api/js?key=<?php echo rawurlencode((string)$set['map_key']); ?>&callback=initMap" async defer></script>
+	 <?php endif; ?>
     <script>
         function initMap() {
-            var myLatLng = {lat: <?php echo $userinfo['lats']; ?>, lng: <?php echo $userinfo['longs']; ?>};
+            var myLatLng = {lat: <?php echo json_encode((float)($userinfo['lats'] ?? 0)); ?>, lng: <?php echo json_encode((float)($userinfo['longs'] ?? 0)); ?>};
             var map = new google.maps.Map(document.getElementById('map'), {
                 zoom: 8,
                 center: myLatLng

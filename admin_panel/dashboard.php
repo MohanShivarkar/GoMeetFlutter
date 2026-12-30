@@ -1,5 +1,12 @@
 <?php 
 require 'inc/Header.php';
+require_once __DIR__ . '/inc/RazorpayHelper.php';
+lc_razorpay_ensure_table($dating);
+$__rzpCreds = lc_razorpay_credentials($dating);
+$__dashRev = (float)(($dating->query("SELECT COALESCE(SUM(amount_display),0) AS tot FROM tbl_razorpay_orders WHERE status='paid'")->fetch_assoc()['tot']) ?? 0);
+$__dashPendingSelfies = (int)(($dating->query("SELECT COUNT(*) AS cnt FROM tbl_user WHERE is_verify = 1")->fetch_assoc()['cnt']) ?? 0);
+$__dashPendingReports = (int)(($dating->query("SELECT COUNT(*) AS cnt FROM report WHERE COALESCE(status,'pending') = 'pending'")->fetch_assoc()['cnt']) ?? 0);
+$__dashPendingPayouts = (int)(($dating->query("SELECT COUNT(*) AS cnt FROM payout_setting WHERE LOWER(status) = 'pending'")->fetch_assoc()['cnt']) ?? 0);
 ?>
     <!-- Loader ends-->
     <!-- page-wrapper Start-->
@@ -15,16 +22,65 @@ require 'inc/Header.php';
         <div class="page-body">
           <div class="container-fluid">
             <div class="page-title">
-              <div class="row">
+              <div class="row align-items-center">
                 <div class="col-sm-6">
-                  <h3>Report Data</h3>
+                  <h3>LoveCloud Command Center</h3>
                 </div>
-               
+                <div class="col-sm-6 text-end">
+                  <?php if (($_SESSION['stype'] ?? '') === 'Admin'): ?>
+                    <a href="razorpay_settings.php" class="badge <?php echo $__rzpCreds['mode'] === 'live' ? 'bg-success' : 'bg-warning text-dark'; ?> px-3 py-2 text-decoration-none">
+                      Razorpay: <?php echo strtoupper(lc_h($__rzpCreds['mode'])); ?> MODE
+                    </a>
+                  <?php endif; ?>
+                </div>
               </div>
             </div>
           </div>
           <!-- Container-fluid starts-->
           <div class="container-fluid dashboard-default">
+            <!-- Priority Action KPIs -->
+            <div class="row mb-2">
+              <div class="col-sm-6 col-lg-3">
+                <a href="revenue.php" class="text-decoration-none">
+                  <div class="card border-start border-success border-4">
+                    <div class="card-body py-3">
+                      <div class="small text-muted fw-semibold">Verified Razorpay Revenue</div>
+                      <h4 class="mb-0 mt-1 text-success"><?php echo lc_h($set['currency'] ?? '₹') . ' ' . number_format($__dashRev, 2); ?></h4>
+                    </div>
+                  </div>
+                </a>
+              </div>
+              <div class="col-sm-6 col-lg-3">
+                <a href="selfie_verification.php?tab=pending" class="text-decoration-none">
+                  <div class="card border-start border-warning border-4">
+                    <div class="card-body py-3">
+                      <div class="small text-muted fw-semibold">Pending Selfie Reviews</div>
+                      <h4 class="mb-0 mt-1 text-warning"><?php echo $__dashPendingSelfies; ?></h4>
+                    </div>
+                  </div>
+                </a>
+              </div>
+              <div class="col-sm-6 col-lg-3">
+                <a href="list_report.php?tab=pending" class="text-decoration-none">
+                  <div class="card border-start border-danger border-4">
+                    <div class="card-body py-3">
+                      <div class="small text-muted fw-semibold">Pending Abuse Reports</div>
+                      <h4 class="mb-0 mt-1 text-danger"><?php echo $__dashPendingReports; ?></h4>
+                    </div>
+                  </div>
+                </a>
+              </div>
+              <div class="col-sm-6 col-lg-3">
+                <a href="list_payout.php?tab=pending" class="text-decoration-none">
+                  <div class="card border-start border-primary border-4">
+                    <div class="card-body py-3">
+                      <div class="small text-muted fw-semibold">Pending Payout Requests</div>
+                      <h4 class="mb-0 mt-1 text-primary"><?php echo $__dashPendingPayouts; ?></h4>
+                    </div>
+                  </div>
+                </a>
+              </div>
+            </div>
 		 
             <div class="row">
              

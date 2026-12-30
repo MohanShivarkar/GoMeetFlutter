@@ -187,6 +187,7 @@ class ChatServices extends ChangeNotifier {
     required BuildContext context,
     String? receiverName,
     String? receiverPic,
+    Message? replyTo,
   }) async {
     final homeProvider = Provider.of<HomeProvider>(context, listen: false);
     final login = homeProvider.userlocalDataOrNull?.userLogin;
@@ -224,6 +225,7 @@ class ChatServices extends ChangeNotifier {
       receiverName: receiverName ?? 'User',
       receiverPic: firstProfileImage(receiverPic),
       message: messeage,
+      replyTo: replyTo,
     );
   }
 
@@ -239,6 +241,7 @@ class ChatServices extends ChangeNotifier {
     int? durationMs,
     String? receiverName,
     String? receiverPic,
+    Message? replyTo,
   }) async {
     final homeProvider = Provider.of<HomeProvider>(context, listen: false);
     final login = homeProvider.userlocalDataOrNull?.userLogin;
@@ -282,6 +285,7 @@ class ChatServices extends ChangeNotifier {
       mimeType: mimeType,
       fileSize: fileSize,
       durationMs: durationMs,
+      replyTo: replyTo,
     );
   }
 
@@ -299,6 +303,7 @@ class ChatServices extends ChangeNotifier {
     String? mimeType,
     int? fileSize,
     int? durationMs,
+    Message? replyTo,
   }) async {
     final firestore = _firebaseStorage;
     if (firestore == null) {
@@ -337,6 +342,11 @@ class ChatServices extends ChangeNotifier {
       mimeType: mimeType,
       fileSize: fileSize,
       durationMs: durationMs,
+      replyToMessageId: replyTo != null && replyTo.id.isNotEmpty ? replyTo.id : null,
+      replyToSenderId: replyTo?.senderId,
+      replyToSenderName: replyTo?.senderName,
+      replyToMessage: replyTo != null ? Message.replySnippetFor(replyTo) : null,
+      replyToMessageType: replyTo?.messageType,
     );
 
     final usersUpdate = <String, dynamic>{};
@@ -382,6 +392,7 @@ class ChatServices extends ChangeNotifier {
     required String receiverName,
     required String receiverPic,
     required String message,
+    Message? replyTo,
   }) async {
     final firestore = _firebaseStorage;
     if (firestore == null) {
@@ -405,6 +416,11 @@ class ChatServices extends ChangeNotifier {
       reciverId: normalizedReceiverId,
       message: normalizedMessage,
       timestamp: timestamp,
+      replyToMessageId: replyTo != null && replyTo.id.isNotEmpty ? replyTo.id : null,
+      replyToSenderId: replyTo?.senderId,
+      replyToSenderName: replyTo?.senderName,
+      replyToMessage: replyTo != null ? Message.replySnippetFor(replyTo) : null,
+      replyToMessageType: replyTo?.messageType,
     );
 
     final usersUpdate = <String, dynamic>{};
@@ -1148,6 +1164,11 @@ class Message {
   final String? callType;
   final String? callStatus;
   final int? callDurationSec;
+  final String? replyToMessageId;
+  final String? replyToSenderId;
+  final String? replyToSenderName;
+  final String? replyToMessage;
+  final String? replyToMessageType;
 
   const Message({
     this.id = '',
@@ -1171,6 +1192,11 @@ class Message {
     this.callType,
     this.callStatus,
     this.callDurationSec,
+    this.replyToMessageId,
+    this.replyToSenderId,
+    this.replyToSenderName,
+    this.replyToMessage,
+    this.replyToMessageType,
   });
 
   bool get isCallLog => messageType == ChatMessageType.call;
@@ -1178,8 +1204,24 @@ class Message {
       messageType != ChatMessageType.text &&
       messageType != ChatMessageType.call &&
       (mediaUrl ?? '').isNotEmpty;
+  bool get hasReply =>
+      (replyToMessage != null && replyToMessage!.trim().isNotEmpty) ||
+      (replyToMessageId != null && replyToMessageId!.trim().isNotEmpty);
   bool isHiddenFor(String uid) =>
       uid.trim().isNotEmpty && deletedFor.contains(uid.trim());
+
+  static String replySnippetFor(Message msg) {
+    if (msg.isDeleted) return 'Deleted message';
+    if (msg.message.trim().isNotEmpty) {
+      final clean = msg.message.trim().replaceAll(RegExp(r'\s+'), ' ');
+      return clean.length > 140 ? '${clean.substring(0, 140)}…' : clean;
+    }
+    return ChatMediaHelper.previewText(
+      messageType: msg.messageType,
+      fileName: msg.fileName,
+      durationMs: msg.durationMs,
+    );
+  }
 
   factory Message.fromJson(Map<String, dynamic> json, {String id = ''}) {
     Timestamp ts;
@@ -1228,6 +1270,11 @@ class Message {
       callType: json['callType']?.toString(),
       callStatus: json['callStatus']?.toString(),
       callDurationSec: int.tryParse((json['callDurationSec'] ?? '').toString()),
+      replyToMessageId: json['replyToMessageId']?.toString(),
+      replyToSenderId: json['replyToSenderId']?.toString(),
+      replyToSenderName: json['replyToSenderName']?.toString(),
+      replyToMessage: json['replyToMessage']?.toString(),
+      replyToMessageType: json['replyToMessageType']?.toString(),
     );
   }
 
@@ -1279,6 +1326,21 @@ class Message {
     }
     if (callDurationSec != null) {
       map['callDurationSec'] = callDurationSec;
+    }
+    if (replyToMessageId != null && replyToMessageId!.isNotEmpty) {
+      map['replyToMessageId'] = replyToMessageId;
+    }
+    if (replyToSenderId != null && replyToSenderId!.isNotEmpty) {
+      map['replyToSenderId'] = replyToSenderId;
+    }
+    if (replyToSenderName != null && replyToSenderName!.isNotEmpty) {
+      map['replyToSenderName'] = replyToSenderName;
+    }
+    if (replyToMessage != null && replyToMessage!.isNotEmpty) {
+      map['replyToMessage'] = replyToMessage;
+    }
+    if (replyToMessageType != null && replyToMessageType!.isNotEmpty) {
+      map['replyToMessageType'] = replyToMessageType;
     }
     return map;
   }

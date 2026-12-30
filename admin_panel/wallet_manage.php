@@ -54,12 +54,16 @@ function addOrdinalSuffix($day) {
             <div class="row">
            <div class="col-sm-12">
                   <div class="card">
-                  <?php 
-				 
-					 $data = $dating->query("select * from tbl_user where id=".$_GET['id']."")->fetch_assoc();
+                  <?php
+					 $targetUid = (int)($_GET['id'] ?? 0);
+					 $uStmt = $dating->prepare("SELECT * FROM tbl_user WHERE id = ? LIMIT 1");
+					 $uStmt->bind_param('i', $targetUid);
+					 $uStmt->execute();
+					 $data = $uStmt->get_result()->fetch_assoc() ?: array('wallet' => 0, 'name' => 'Unknown');
+					 $uStmt->close();
 					 ?>
 					 <div class="mng_btn">
-					 <p class="btn btn-info"><?php echo $lang['Wallet_Balance:']; ?> <?php echo $data['wallet'].$set['currency'];?></p>
+					 <p class="btn btn-info"><?php echo lc_h($data['name'] ?? ''); ?> &mdash; <?php echo lc_h($lang['Wallet_Balance:'] ?? 'Wallet Balance:'); ?> <?php echo number_format((float)$data['wallet'], 2) . ' ' . lc_h($set['currency'] ?? ''); ?></p>
 					 </div>
                   <div class="card-body">
                     <ul class="nav nav-tabs nav-primary" id="pills-warningtab" role="tablist">
@@ -75,9 +79,10 @@ function addOrdinalSuffix($day) {
                                    
                                         <label  id="basic-addon1"><?php echo $lang['Enter_Amount']; ?></label>
                                     
-                                  <input type="number" step="0.01" class="form-control" placeholder="<?php echo $lang['Enter_Amount']; ?>" name="amount" required>
+                                  <input type="number" step="0.01" min="0.01" class="form-control" placeholder="<?php echo lc_h($lang['Enter_Amount'] ?? 'Enter Amount'); ?>" name="amount" required>
+								  <input type="text" class="form-control mt-2" placeholder="Admin reason / reference (optional)" name="note">
 								  <input type="hidden" name="type" value="add_wallet_balance"/>
-										<input type="hidden" name="id" value="<?php echo $_GET['id'];?>"/>
+										<input type="hidden" name="id" value="<?php echo $targetUid;?>"/>
                                
 								</div>
 								
@@ -93,9 +98,10 @@ function addOrdinalSuffix($day) {
                                    
                                         <label  id="basic-addon1"><?php echo $lang['Enter_Amount']; ?></label>
                                     
-                                  <input type="number" step="0.01" class="form-control" placeholder="<?php echo $lang['Enter_Amount']; ?>" name="amount" required>
+                                  <input type="number" step="0.01" min="0.01" class="form-control" placeholder="<?php echo lc_h($lang['Enter_Amount'] ?? 'Enter Amount'); ?>" name="amount" required>
+								  <input type="text" class="form-control mt-2" placeholder="Admin reason / reference (optional)" name="note">
 								  <input type="hidden" name="type" value="sub_wallet_balance"/>
-										<input type="hidden" name="id" value="<?php echo $_GET['id'];?>"/>
+										<input type="hidden" name="id" value="<?php echo $targetUid;?>"/>
                                
 								</div>
 								
@@ -148,7 +154,10 @@ function addOrdinalSuffix($day) {
                         </thead>
                         <tbody>
                            <?php 
-										$city = $dating->query("select * from wallet_report where uid=".$_GET["id"]."");
+										$wStmt = $dating->prepare("SELECT * FROM wallet_report WHERE uid = ? ORDER BY id DESC");
+										$wStmt->bind_param('i', $targetUid);
+										$wStmt->execute();
+										$city = $wStmt->get_result();
 										$i=0;
 										while($row = $city->fetch_assoc())
 										{

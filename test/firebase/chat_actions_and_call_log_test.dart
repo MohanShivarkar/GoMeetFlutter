@@ -188,5 +188,61 @@ void main() {
       expect(find.text('This message was deleted'), findsOneWidget);
       expect(find.byIcon(Icons.block_rounded), findsOneWidget);
     });
+
+    test('round-trips reply metadata and builds reply snippets cleanly', () {
+      final original = Message(
+        id: 'orig_1',
+        senderId: '20',
+        senderName: 'Priya',
+        reciverId: '10',
+        timestamp: Timestamp.fromDate(DateTime(2026, 12, 30, 10, 0)),
+        message: 'Are we still meeting at 7?',
+      );
+      expect(Message.replySnippetFor(original), 'Are we still meeting at 7?');
+
+      final reply = Message(
+        id: 'rep_1',
+        senderId: '10',
+        senderName: 'Aarav',
+        reciverId: '20',
+        timestamp: Timestamp.fromDate(DateTime(2026, 12, 30, 10, 1)),
+        message: 'Yes, see you there!',
+        replyToMessageId: original.id,
+        replyToSenderId: original.senderId,
+        replyToSenderName: original.senderName,
+        replyToMessage: Message.replySnippetFor(original),
+        replyToMessageType: original.messageType,
+      );
+
+      final json = reply.toJson();
+      final parsed = Message.fromJson(json, id: 'rep_1');
+      expect(parsed.hasReply, isTrue);
+      expect(parsed.replyToMessageId, 'orig_1');
+      expect(parsed.replyToSenderName, 'Priya');
+      expect(parsed.replyToMessage, 'Are we still meeting at 7?');
+    });
+
+    testWidgets('renders quoted reply preview inside MessageBubble', (tester) async {
+      final replyMsg = Message(
+        id: 'rep_ui_1',
+        senderId: '10',
+        senderName: 'Aarav',
+        reciverId: '20',
+        timestamp: Timestamp.fromDate(DateTime(2026, 12, 30, 10, 2)),
+        message: 'Count me in!',
+        replyToMessageId: 'orig_1',
+        replyToSenderId: '20',
+        replyToSenderName: 'Priya',
+        replyToMessage: 'Coffee at 6pm?',
+        replyToMessageType: ChatMessageType.text,
+      );
+
+      await tester.pumpWidget(
+        wrap(MessageBubble(isMe: true, message: replyMsg)),
+      );
+      expect(find.text('Priya'), findsOneWidget);
+      expect(find.text('Coffee at 6pm?'), findsOneWidget);
+      expect(find.text('Count me in!'), findsOneWidget);
+    });
   });
 }

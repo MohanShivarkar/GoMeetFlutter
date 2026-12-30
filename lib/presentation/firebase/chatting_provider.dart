@@ -78,9 +78,43 @@ updateIsSearch(){
   int audioPositionMs = 0;
   int audioDurationMs = 0;
 
-  // --- Message Editing & Clipboard State ---
+  // --- Message Editing, Replying & Clipboard State ---
   Message? editingMessage;
   String? editingReceiverId;
+  Message? replyingToMessage;
+  String? replyingReceiverId;
+
+  void startReplyingToMessage(
+    Message message,
+    String receiverId, {
+    FocusNode? focusNode,
+  }) {
+    if (message.isDeleted || message.isCallLog) return;
+    if (editingMessage != null) {
+      editingMessage = null;
+      editingReceiverId = null;
+      controller.clear();
+    }
+    replyingToMessage = message;
+    replyingReceiverId = receiverId.trim();
+    notifyListeners();
+    if (focusNode != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (focusNode.canRequestFocus) {
+          focusNode.requestFocus();
+        }
+      });
+    }
+  }
+
+  void cancelReplyingMessage({bool silent = false}) {
+    if (replyingToMessage == null && replyingReceiverId == null) return;
+    replyingToMessage = null;
+    replyingReceiverId = null;
+    if (!silent) {
+      notifyListeners();
+    }
+  }
 
   void startEditingMessage(
     Message message,
@@ -88,6 +122,8 @@ updateIsSearch(){
     FocusNode? focusNode,
   }) {
     if (message.isDeleted || message.isMedia || message.isCallLog) return;
+    replyingToMessage = null;
+    replyingReceiverId = null;
     editingMessage = message;
     editingReceiverId = receiverId.trim();
     controller.text = message.message;
@@ -160,6 +196,7 @@ updateIsSearch(){
     final myUid = (homeProv.uid ?? homeProv.userlocalDataOrNull?.userLogin?.id ?? '').toString().trim();
     final chatService = Provider.of<ChatServices>(context, listen: false);
 
+    final canReply = !message.isDeleted && !message.isCallLog;
     final canCopy = !message.isDeleted && message.message.trim().isNotEmpty;
     final canEdit = isMe &&
         !message.isDeleted &&
@@ -224,6 +261,20 @@ updateIsSearch(){
                 ),
               ),
               const SizedBox(height: 8),
+              if (canReply)
+                ListTile(
+                  dense: true,
+                  leading: Icon(Icons.reply_rounded, color: AppColors.appColor),
+                  title: Text('Reply', style: Theme.of(context).textTheme.bodyLarge),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    startReplyingToMessage(
+                      message,
+                      resiverUserId,
+                      focusNode: focusNode,
+                    );
+                  },
+                ),
               if (canCopy)
                 ListTile(
                   dense: true,
@@ -869,6 +920,10 @@ updateIsSearch(){
       notifyListeners();
 
       if (!context.mounted) return;
+      final activeReplyForMedia = (replyingToMessage != null &&
+              replyingReceiverId == receiverId.trim())
+          ? replyingToMessage
+          : null;
       await chatService.sendMediaMessage(
         receiverId: receiverId,
         context: context,
@@ -881,7 +936,12 @@ updateIsSearch(){
         durationMs: int.tryParse((mediaMap['durationMs'] ?? durationMs ?? '').toString()) ?? durationMs,
         receiverName: receiverName,
         receiverPic: receiverPic,
+        replyTo: activeReplyForMedia,
       );
+      if (activeReplyForMedia != null) {
+        replyingToMessage = null;
+        replyingReceiverId = null;
+      }
 
       _pendingUploads.removeWhere((u) => u.localId == item.localId);
       notifyListeners();
@@ -1063,12 +1123,64 @@ updateIsSearch(){
 
     final isEditingCurrent = editingMessage != null &&
         editingReceiverId == resiverUserId.toString().trim();
+    final isReplyingCurrent = !isEditingCurrent &&
+        replyingToMessage != null &&
+        replyingReceiverId == resiverUserId.toString().trim();
 
     return Padding(
       padding: const EdgeInsets.all(10.0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (isReplyingCurrent)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardColor,
+                borderRadius: BorderRadius.circular(10),
+                border: Border(
+                  left: BorderSide(color: AppColors.appColor, width: 3.5),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.reply_rounded, size: 17, color: AppColors.appColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Replying to ${replyingToMessage!.senderName.trim().isNotEmpty ? replyingToMessage!.senderName.trim() : 'message'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.appColor,
+                          ),
+                        ),
+                        Text(
+                          Message.replySnippetFor(replyingToMessage!),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cancel reply',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: cancelReplyingMessage,
+                  ),
+                ],
+              ),
+            ),
           if (isEditingCurrent)
             Container(
               margin: const EdgeInsets.only(bottom: 8),
@@ -1332,6 +1444,13 @@ updateIsSearch(){
                                   message: msg,
                                   onLongPress: openActions,
                                   onActionTap: msg.isCallLog ? null : openActions,
+                                  onSwipeReply: (msg.isCallLog || msg.isDeleted)
+                                      ? null
+                                      : () => startReplyingToMessage(
+                                            msg,
+                                            resiverUserId,
+                                            focusNode: focusNode,
+                                          ),
                                 ),
                                 const SizedBox(height: 10),
                               ],
@@ -1445,13 +1564,23 @@ updateIsSearch(){
         return;
       }
 
+      final activeReply = (replyingToMessage != null &&
+              replyingReceiverId == resiverUserId.toString().trim())
+          ? replyingToMessage
+          : null;
+
       await chatService.sendMessage(
         receiverId: resiverUserId,
         messeage: message,
         context: context,
         receiverName: receiverName,
         receiverPic: receiverPic,
+        replyTo: activeReply,
       );
+      if (activeReply != null) {
+        replyingToMessage = null;
+        replyingReceiverId = null;
+      }
       controller.clear();
       if (context.mounted) {
         FocusScope.of(context).unfocus();
@@ -1634,6 +1763,10 @@ Future getblockklisttApi(context) async {
     isSearch = false;
     isLoading = false;
     isSendingMessage = false;
+    editingMessage = null;
+    editingReceiverId = null;
+    replyingToMessage = null;
+    replyingReceiverId = null;
     controller.clear();
     searchController.clear();
     notifyListeners();

@@ -68,7 +68,8 @@ if ($_SESSION['stype'] == 'Staff' && !in_array('Write', $faq_per)) {
                  <?php 
 				 if(isset($_GET['id']))
 				 {
-					 $data = $dating->query("select * from tbl_faq where id=".$_GET['id']."")->fetch_assoc();
+					 $editId = (int)$_GET['id'];
+					 $data = $dating->query("SELECT * FROM tbl_faq WHERE id=" . $editId . " LIMIT 1")->fetch_assoc();
 					 ?>
 					 <form method="POST"  enctype="multipart/form-data">
 								
@@ -86,7 +87,7 @@ if ($_SESSION['stype'] == 'Staff' && !in_array('Write', $faq_per)) {
                                     
                                   <input type="text" class="form-control" placeholder="<?php echo $lang['Enter_Answer']; ?>" value="<?php echo $data['answer'];?>" name="answer" aria-label="Username" aria-describedby="basic-addon1">
                                 <input type="hidden" name="type" value="edit_faq"/>
-										<input type="hidden" name="id" value="<?php echo $_GET['id'];?>"/>
+										<input type="hidden" name="id" value="<?php echo (int)$_GET['id'];?>"/>
 								</div>
 								
                                     

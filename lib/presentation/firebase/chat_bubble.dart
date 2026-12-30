@@ -52,12 +52,14 @@ class MessageBubble extends StatefulWidget {
     required this.message,
     this.onLongPress,
     this.onActionTap,
+    this.onSwipeReply,
   });
 
   final bool isMe;
   final Message message;
   final VoidCallback? onLongPress;
   final VoidCallback? onActionTap;
+  final VoidCallback? onSwipeReply;
 
   @override
   State<MessageBubble> createState() => _MessageBubbleState();
@@ -589,6 +591,58 @@ class _MessageBubbleState extends State<MessageBubble> {
           crossAxisAlignment:
               widget.isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
+            if (!widget.message.isDeleted && widget.message.hasReply) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: widget.isMe
+                      ? Colors.black.withOpacity(0.18)
+                      : (isDark
+                          ? Colors.white.withOpacity(0.08)
+                          : Colors.black.withOpacity(0.05)),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border(
+                    left: BorderSide(
+                      color: widget.isMe ? Colors.white : AppColors.appColor,
+                      width: 3,
+                    ),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      (widget.message.replyToSenderName ?? '').trim().isNotEmpty
+                          ? widget.message.replyToSenderName!.trim()
+                          : 'Message',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: widget.isMe ? Colors.white : AppColors.appColor,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      (widget.message.replyToMessage ?? '').trim().isNotEmpty
+                          ? widget.message.replyToMessage!.trim()
+                          : 'Replied message',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: widget.isMe
+                            ? Colors.white.withOpacity(0.9)
+                            : textColor.withOpacity(0.8),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (!widget.message.isDeleted && widget.message.isForwarded) ...[
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -681,7 +735,7 @@ class _MessageBubbleState extends State<MessageBubble> {
             ),
           );
 
-    return Align(
+    final rowContent = Align(
       alignment: widget.isMe ? Alignment.topRight : Alignment.topLeft,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -693,6 +747,32 @@ class _MessageBubbleState extends State<MessageBubble> {
               : [Flexible(child: bubble), actionButton],
         ),
       ),
+    );
+
+    if (widget.onSwipeReply == null ||
+        widget.message.isDeleted ||
+        widget.message.isCallLog) {
+      return rowContent;
+    }
+
+    return Dismissible(
+      key: ValueKey('swipe_reply_${widget.message.id}_${widget.message.timestamp.microsecondsSinceEpoch}'),
+      direction: DismissDirection.startToEnd,
+      dismissThresholds: const {DismissDirection.startToEnd: 0.18},
+      confirmDismiss: (_) async {
+        widget.onSwipeReply?.call();
+        return false;
+      },
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 18),
+        child: Icon(
+          Icons.reply_rounded,
+          color: AppColors.appColor,
+          size: 22,
+        ),
+      ),
+      child: rowContent,
     );
   }
 }
