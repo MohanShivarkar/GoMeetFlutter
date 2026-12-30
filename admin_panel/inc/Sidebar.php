@@ -135,6 +135,10 @@ try {
 
   /* Desktop collapsed state: slim 72px icon rail (always accessible, never lost!) */
   @media (min-width: 992px) {
+    .lc-nav-menu-btn,
+    .page-wrapper.compact-wrapper .page-header .header-logo-wrapper {
+      display: none !important;
+    }
     body.lc-sb-collapsed .sidebar-wrapper {
       width: 72px !important;
     }
@@ -145,6 +149,7 @@ try {
       margin-left: 72px !important;
       width: calc(100% - 72px) !important;
     }
+    body.lc-sb-collapsed .sidebar-wrapper .lc-sb-brand,
     body.lc-sb-collapsed .sidebar-wrapper .lc-sb-section,
     body.lc-sb-collapsed .sidebar-wrapper .lc-sb-txt,
     body.lc-sb-collapsed .sidebar-wrapper .lc-sb-badge,
@@ -156,17 +161,8 @@ try {
       justify-content: center !important;
       padding: 16px 10px 14px 10px !important;
     }
-    body.lc-sb-collapsed .sidebar-wrapper .lc-sb-brand {
-      display: flex !important;
-    }
-    body.lc-sb-collapsed .sidebar-wrapper .lc-sb-brand img {
-      height: 30px !important;
-      max-width: 44px !important;
-      object-fit: cover !important;
-      object-position: left center !important;
-    }
     .sidebar-wrapper .lc-sb-close-btn {
-      display: none !important;
+      display: inline-flex !important;
     }
     body.lc-sb-collapsed .sidebar-wrapper .lc-sb-link {
       justify-content: center !important;
@@ -391,8 +387,8 @@ try {
           <span class="lc-sb-brand-fallback"><?php echo lc_h($set['webname'] ?? 'LoveCloud'); ?></span>
         <?php endif; ?>
       </a>
-      <button type="button" class="lc-sb-close-btn" id="lcSidebarCollapseBtn" title="Close menu" aria-label="Close menu">
-        <i class="fa-solid fa-xmark"></i>
+      <button type="button" class="lc-sb-close-btn" id="lcSidebarCollapseBtn" title="Collapse / Expand sidebar" aria-label="Collapse or expand sidebar">
+        <i class="fa-solid fa-bars"></i>
       </button>
     </div>
 
