@@ -75,9 +75,71 @@ try {
   .sidebar-wrapper {
     background: #181726 !important;
     width: 265px !important;
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: 100vh !important;
+    z-index: 1040 !important;
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
+    transform: translateX(0) !important;
+    transition: transform 0.24s ease, visibility 0.24s ease !important;
+  }
+  .sidebar-wrapper.close_icon {
+    transform: translateX(-100%) !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    width: 265px !important;
+  }
+  .page-wrapper.compact-wrapper .page-body-wrapper .page-body {
+    margin-left: 265px !important;
+    transition: margin-left 0.24s ease !important;
+  }
+  .page-wrapper.compact-wrapper .page-body-wrapper .sidebar-wrapper.close_icon ~ .page-body {
+    margin-left: 0 !important;
+  }
+  .page-wrapper.compact-wrapper .page-header {
+    margin-left: 265px !important;
+    width: calc(100% - 265px) !important;
+    transition: margin-left 0.24s ease, width 0.24s ease !important;
+  }
+  .page-wrapper.compact-wrapper .page-header.close_icon {
+    margin-left: 0 !important;
+    width: 100% !important;
+  }
+  .page-wrapper.compact-wrapper .page-header .header-logo-wrapper {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    width: auto !important;
+  }
+  .page-wrapper.compact-wrapper .page-header .toggle-sidebar {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 38px !important;
+    height: 38px !important;
+    border-radius: 10px !important;
+    background: rgba(150, 16, 255, 0.1) !important;
+    cursor: pointer !important;
+  }
+  .page-wrapper.compact-wrapper .page-header .toggle-sidebar svg path {
+    fill: #5c61f2 !important;
+  }
+  .page-wrapper.compact-wrapper .page-header:not(.close_icon) .header-logo-wrapper {
+    display: none !important;
+  }
+  @media (max-width: 991px) {
+    .page-wrapper.compact-wrapper .page-body-wrapper .page-body,
+    .page-wrapper.compact-wrapper .page-header {
+      margin-left: 0 !important;
+      width: 100% !important;
+    }
+    .page-wrapper.compact-wrapper .page-header .header-logo-wrapper {
+      display: flex !important;
+    }
   }
   .sidebar-wrapper > div {
     display: flex;
@@ -203,10 +265,17 @@ try {
     text-overflow: ellipsis;
   }
   .sidebar-wrapper .lc-sb-badge {
-    font-size: 10.5px;
-    padding: 3px 6px;
-    border-radius: 999px;
-    font-weight: 700;
+    min-width: 22px !important;
+    height: 20px !important;
+    padding: 0 7px !important;
+    border-radius: 999px !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    line-height: 20px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
   }
   .sidebar-wrapper .lc-sb-chev {
     font-size: 11px;
