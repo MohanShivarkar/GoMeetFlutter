@@ -1,14 +1,11 @@
   <div class="page-header">
         <div class="header-wrapper row m-0">
           
-          <div class="header-logo-wrapper col-auto p-0">
-            <div class="toggle-sidebar"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path fill-rule="evenodd" clip-rule="evenodd" d="M3 7C3 4.79086 4.79086 3 7 3C9.20914 3 11 4.79086 11 7C11 9.20914 9.20914 11 7 11C4.79086 11 3 9.20914 3 7ZM7 5C5.89543 5 5 5.89543 5 7C5 8.10457 5.89543 9 7 9C8.10457 9 9 8.10457 9 7C9 5.89543 8.10457 5 7 5Z" fill="#fff"/>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M17 3C14.7909 3 13 4.79086 13 7C13 9.20914 14.7909 11 17 11C19.2091 11 21 9.20914 21 7C21 4.79086 19.2091 3 17 3ZM15 7C15 5.89543 15.8954 5 17 5C18.1046 5 19 5.89543 19 7C19 8.10457 18.1046 9 17 9C15.8954 9 15 8.10457 15 7Z" fill="#fff"/>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M17 13C14.7909 13 13 14.7909 13 17C13 19.2091 14.7909 21 17 21C19.2091 21 21 19.2091 21 17C21 14.7909 19.2091 13 17 13ZM15 17C15 15.8954 15.8954 15 17 15C18.1046 15 19 15.8954 19 17C19 18.1046 18.1046 19 17 19C15.8954 19 15 18.1046 15 17Z" fill="#fff"/>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M7 13C4.79086 13 3 14.7909 3 17C3 19.2091 4.79086 21 7 21C9.20914 21 11 19.2091 11 17C11 14.7909 9.20914 13 7 13ZM5 17C5 15.8954 5.89543 15 7 15C8.10457 15 9 15.8954 9 17C9 18.1046 8.10457 19 7 19C5.89543 19 5 18.1046 5 17Z" fill="#fff"/>
-</svg></div>
-            <div class="logo-header-main"><a href="index.html"><img class="img-fluid for-light img-100" src="<?php echo $set['weblogo'];?>" alt=""><img class="img-fluid for-dark" src="<?php echo $set['weblogo'];?>" alt=""></a></div>
+          <div class="header-logo-wrapper col-auto p-0 d-flex align-items-center gap-2">
+            <button type="button" class="lc-nav-menu-btn" id="lcNavbarSidebarToggle" title="Toggle sidebar" aria-label="Toggle sidebar">
+              <i class="fa-solid fa-bars"></i>
+            </button>
+            <div class="logo-header-main"><a href="dashboard.php"><img class="img-fluid for-light img-100" src="<?php echo lc_h($set['weblogo'] ?? ''); ?>" alt="LoveCloud"><img class="img-fluid for-dark" src="<?php echo lc_h($set['weblogo'] ?? ''); ?>" alt="LoveCloud"></a></div>
           </div>
           <div class="left-header col horizontal-wrapper ps-0">
             <div class="left-menu-header">

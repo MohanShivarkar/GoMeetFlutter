@@ -22,7 +22,7 @@ $__sbCan = function (string $permKey, ?string $action = null) use ($__sbIsAdmin,
 $__sbLink = function (string $href, string $icon, string $label, string $badge = '', string $badgeClass = 'bg-danger') use ($__sbCurrent): void {
     $active = ($__sbCurrent === $href) ? ' lc-sb-active' : '';
     echo '<li class="lc-sb-item">';
-    echo '<a class="lc-sb-link' . $active . '" href="' . lc_h($href) . '">';
+    echo '<a class="lc-sb-link' . $active . '" href="' . lc_h($href) . '" title="' . lc_h($label) . '">';
     echo '<span class="lc-sb-ico"><i class="fa-solid ' . lc_h($icon) . '"></i></span>';
     echo '<span class="lc-sb-txt">' . lc_h($label) . '</span>';
     if ($badge !== '' && $badge !== '0') {
@@ -43,7 +43,7 @@ $__sbGroup = function (string $icon, string $label, array $children) use ($__sbC
         }
     }
     echo '<li class="lc-sb-item lc-sb-has-sub' . ($isOpen ? ' lc-sb-open' : '') . '">';
-    echo '<a class="lc-sb-link lc-sb-toggle" href="javascript:void(0)">';
+    echo '<a class="lc-sb-link lc-sb-toggle" href="javascript:void(0)" title="' . lc_h($label) . '">';
     echo '<span class="lc-sb-ico"><i class="fa-solid ' . lc_h($icon) . '"></i></span>';
     echo '<span class="lc-sb-txt">' . lc_h($label) . '</span>';
     echo '<i class="fa-solid fa-chevron-right lc-sb-chev"></i>';
@@ -72,64 +72,105 @@ try {
 } catch (Throwable $ignore) {}
 ?>
 <style>
+  /* LoveCloud Admin Sidebar: Desktop = 260px expanded / 72px icon-rail collapsed; Mobile (<992px) = slide-over drawer */
+  .lc-nav-menu-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid rgba(92, 97, 242, 0.22);
+    background: rgba(92, 97, 242, 0.08);
+    color: #5c61f2;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  .lc-nav-menu-btn:hover {
+    background: rgba(92, 97, 242, 0.18);
+  }
+  body.dark-only .lc-nav-menu-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+  }
+  .page-wrapper.compact-wrapper .page-header .header-logo-wrapper {
+    display: flex !important;
+    align-items: center !important;
+    width: auto !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+  .page-wrapper.compact-wrapper .page-header .logo-header-main {
+    display: none !important;
+  }
+
   .sidebar-wrapper {
     background: #181726 !important;
-    width: 265px !important;
+    width: 260px !important;
     position: fixed !important;
     top: 0;
     left: 0;
     bottom: 0;
     height: 100vh !important;
-    z-index: 1040 !important;
+    z-index: 1045 !important;
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
     transform: translateX(0) !important;
-    transition: transform 0.24s ease, visibility 0.24s ease !important;
-  }
-  .sidebar-wrapper.close_icon {
-    transform: translateX(-100%) !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
-    width: 265px !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    transition: width 0.22s ease, transform 0.22s ease !important;
   }
   .page-wrapper.compact-wrapper .page-body-wrapper .page-body {
-    margin-left: 265px !important;
-    transition: margin-left 0.24s ease !important;
-  }
-  .page-wrapper.compact-wrapper .page-body-wrapper .sidebar-wrapper.close_icon ~ .page-body {
-    margin-left: 0 !important;
+    margin-left: 260px !important;
+    transition: margin-left 0.22s ease !important;
   }
   .page-wrapper.compact-wrapper .page-header {
-    margin-left: 265px !important;
-    width: calc(100% - 265px) !important;
-    transition: margin-left 0.24s ease, width 0.24s ease !important;
+    margin-left: 260px !important;
+    width: calc(100% - 260px) !important;
+    transition: margin-left 0.22s ease, width 0.22s ease !important;
   }
-  .page-wrapper.compact-wrapper .page-header.close_icon {
-    margin-left: 0 !important;
-    width: 100% !important;
+
+  /* Desktop collapsed state: slim 72px icon rail (always accessible, never lost!) */
+  @media (min-width: 992px) {
+    body.lc-sb-collapsed .sidebar-wrapper {
+      width: 72px !important;
+    }
+    body.lc-sb-collapsed .page-wrapper.compact-wrapper .page-body-wrapper .page-body {
+      margin-left: 72px !important;
+    }
+    body.lc-sb-collapsed .page-wrapper.compact-wrapper .page-header {
+      margin-left: 72px !important;
+      width: calc(100% - 72px) !important;
+    }
+    body.lc-sb-collapsed .sidebar-wrapper .lc-sb-brand,
+    body.lc-sb-collapsed .sidebar-wrapper .lc-sb-section,
+    body.lc-sb-collapsed .sidebar-wrapper .lc-sb-txt,
+    body.lc-sb-collapsed .sidebar-wrapper .lc-sb-badge,
+    body.lc-sb-collapsed .sidebar-wrapper .lc-sb-chev,
+    body.lc-sb-collapsed .sidebar-wrapper .lc-sb-sub {
+      display: none !important;
+    }
+    body.lc-sb-collapsed .sidebar-wrapper .lc-sb-header {
+      justify-content: center !important;
+      padding: 16px 10px 14px 10px !important;
+    }
+    body.lc-sb-collapsed .sidebar-wrapper .lc-sb-link {
+      justify-content: center !important;
+      padding: 11px 0 !important;
+    }
   }
-  .page-wrapper.compact-wrapper .page-header .header-logo-wrapper {
-    display: flex !important;
-    align-items: center !important;
-    gap: 10px !important;
-    width: auto !important;
-  }
-  .page-wrapper.compact-wrapper .page-header .toggle-sidebar {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    width: 38px !important;
-    height: 38px !important;
-    border-radius: 10px !important;
-    background: rgba(150, 16, 255, 0.1) !important;
-    cursor: pointer !important;
-  }
-  .page-wrapper.compact-wrapper .page-header .toggle-sidebar svg path {
-    fill: #5c61f2 !important;
-  }
-  .page-wrapper.compact-wrapper .page-header:not(.close_icon) .header-logo-wrapper {
-    display: none !important;
+
+  /* Mobile / tablet (<992px): slide-over drawer with backdrop */
+  .lc-sb-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 1040;
+    backdrop-filter: blur(2px);
   }
   @media (max-width: 991px) {
     .page-wrapper.compact-wrapper .page-body-wrapper .page-body,
@@ -137,8 +178,14 @@ try {
       margin-left: 0 !important;
       width: 100% !important;
     }
-    .page-wrapper.compact-wrapper .page-header .header-logo-wrapper {
-      display: flex !important;
+    .sidebar-wrapper {
+      transform: translateX(-100%) !important;
+    }
+    body.lc-sb-mobile-open .sidebar-wrapper {
+      transform: translateX(0) !important;
+    }
+    body.lc-sb-mobile-open .lc-sb-backdrop {
+      display: block !important;
     }
   }
   .sidebar-wrapper > div {
@@ -333,8 +380,8 @@ try {
           <span class="lc-sb-brand-fallback"><?php echo lc_h($set['webname'] ?? 'LoveCloud'); ?></span>
         <?php endif; ?>
       </a>
-      <button type="button" class="lc-sb-close-btn toggle-sidebar" title="Toggle sidebar" aria-label="Toggle sidebar">
-        <i class="fa-solid fa-table-cells-large"></i>
+      <button type="button" class="lc-sb-close-btn" id="lcSidebarCollapseBtn" title="Collapse / Expand sidebar" aria-label="Collapse or expand sidebar">
+        <i class="fa-solid fa-bars"></i>
       </button>
     </div>
 
@@ -446,11 +493,52 @@ try {
     </nav>
   </div>
 </div>
+<div class="lc-sb-backdrop" id="lcSidebarBackdrop"></div>
 <script>
   document.addEventListener('DOMContentLoaded', function() {
+    var STORAGE_KEY = 'lc_admin_sb_collapsed';
+
+    // Remove legacy sidebar-menu.js `close_icon` interference on desktop
+    function clearLegacyClasses() {
+      document.querySelectorAll('.sidebar-wrapper, .page-header').forEach(function(el) {
+        el.classList.remove('close_icon');
+      });
+    }
+    clearLegacyClasses();
+    setTimeout(clearLegacyClasses, 100);
+    window.addEventListener('resize', clearLegacyClasses);
+
+    // Restore user's explicit desktop collapse preference (open by default!)
+    if (window.innerWidth >= 992 && localStorage.getItem(STORAGE_KEY) === '1') {
+      document.body.classList.add('lc-sb-collapsed');
+    }
+
+    function toggleAdminSidebar() {
+      if (window.innerWidth < 992) {
+        document.body.classList.toggle('lc-sb-mobile-open');
+      } else {
+        var collapsed = document.body.classList.toggle('lc-sb-collapsed');
+        try { localStorage.setItem(STORAGE_KEY, collapsed ? '1' : '0'); } catch (_) {}
+      }
+    }
+
+    var sbBtn = document.getElementById('lcSidebarCollapseBtn');
+    var navBtn = document.getElementById('lcNavbarSidebarToggle');
+    var backdrop = document.getElementById('lcSidebarBackdrop');
+    if (sbBtn) sbBtn.addEventListener('click', toggleAdminSidebar);
+    if (navBtn) navBtn.addEventListener('click', toggleAdminSidebar);
+    if (backdrop) backdrop.addEventListener('click', function() {
+      document.body.classList.remove('lc-sb-mobile-open');
+    });
+
+    // Submenu accordion toggle (clicking a group while collapsed expands the rail first!)
     document.querySelectorAll('.lc-sb-toggle').forEach(function(toggle) {
       toggle.addEventListener('click', function(e) {
         e.preventDefault();
+        if (window.innerWidth >= 992 && document.body.classList.contains('lc-sb-collapsed')) {
+          document.body.classList.remove('lc-sb-collapsed');
+          try { localStorage.setItem(STORAGE_KEY, '0'); } catch (_) {}
+        }
         var item = toggle.closest('.lc-sb-has-sub');
         var sub = item ? item.querySelector('.lc-sb-sub') : null;
         if (!item || !sub) return;
