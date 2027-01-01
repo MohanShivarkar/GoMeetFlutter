@@ -6,20 +6,49 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dating/core/api.dart';
 import 'package:dating/core/config.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 
 class FirebaseAuthService extends ChangeNotifier {
-  final FirebaseFirestore _fireStore = FirebaseFirestore.instance;
+  FirebaseFirestore get _fireStore => FirebaseFirestore.instance;
+
+  static Future<bool>? _inFlightSync;
+  static String? _inFlightUid;
 
   /// Exchanges the authenticated PHP Bearer session for a Firebase Custom Token
   /// so Firestore requests carry `request.auth.uid == uid` (required for
-  /// strict Firestore security rules). Never blocks login if unconfigured.
-  Future<void> syncFirebaseCustomAuth(String uid) async {
-    if (uid.trim().isEmpty) return;
+  /// strict Firestore security rules). Deduplicates concurrent calls and skips
+  /// cleanly when Firebase is not initialized (e.g. unit/widget tests).
+  static Future<bool> ensureFirebaseCustomAuth(String uid) async {
+    final cleanUid = uid.trim();
+    if (cleanUid.isEmpty || Firebase.apps.isEmpty) return false;
     try {
       final current = FirebaseAuth.instance.currentUser;
-      if (current != null && current.uid == uid) return;
+      if (current != null && current.uid == cleanUid) return true;
+    } catch (_) {
+      return false;
+    }
+    if (_inFlightSync != null && _inFlightUid == cleanUid) {
+      return _inFlightSync!;
+    }
+    _inFlightUid = cleanUid;
+    final future = _performCustomAuthSync(cleanUid);
+    _inFlightSync = future;
+    try {
+      return await future;
+    } finally {
+      if (_inFlightUid == cleanUid) {
+        _inFlightSync = null;
+        _inFlightUid = null;
+      }
+    }
+  }
+
+  static Future<bool> _performCustomAuthSync(String uid) async {
+    try {
+      final current = FirebaseAuth.instance.currentUser;
+      if (current != null && current.uid == uid) return true;
       final res = await Api()
           .sendRequest
           .post('${Config.baseUrlApi}${Config.firebaseCustomTokenApi}')
@@ -38,12 +67,17 @@ class FirebaseAuthService extends ChangeNotifier {
           await FirebaseAuth.instance
               .signInWithCustomToken(token)
               .timeout(const Duration(seconds: 5));
+          return FirebaseAuth.instance.currentUser?.uid == uid;
         }
       }
     } catch (_) {
-      // Staged rollout: ignore gracefully if server service account is not yet configured.
+      // Staged rollout / offline: fail gracefully without blocking app navigation.
     }
+    return false;
   }
+
+  Future<bool> syncFirebaseCustomAuth(String uid) =>
+      ensureFirebaseCustomAuth(uid);
 
   singInAndStoreData(
       {

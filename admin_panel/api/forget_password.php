@@ -21,6 +21,16 @@ try {
         lc_json_response(422, false, $passwordErr);
     }
 
+    // Always require a verified single-use server-issued OTP token BEFORE looking up
+    // the account so callers without valid OTP cannot enumerate registered numbers.
+    // Never fail open even if tbl_setting.otp_auth is toggled off.
+    $phone = lc_otp_normalize_phone($mobile, $ccode);
+    if ($phone === null || !lc_otp_consume_token($dating, $phone['e164'], 'forgot_password', $otpToken)) {
+        lc_json_response(401, false, 'Please verify your mobile number with OTP before resetting password.', array(
+            'code' => 'OTP_REQUIRED',
+        ));
+    }
+
     $user = lc_row(
         $dating,
         'SELECT id, status FROM tbl_user WHERE mobile = ? AND ccode = ? LIMIT 1',
@@ -34,15 +44,6 @@ try {
 
     if ((int)$user['status'] !== 1) {
         lc_json_response(403, false, 'This account is unavailable.');
-    }
-
-    // Always require a verified single-use server-issued OTP token for password reset.
-    // Never fail open even if tbl_setting.otp_auth is toggled off.
-    $phone = lc_otp_normalize_phone($mobile, $ccode);
-    if ($phone === null || !lc_otp_consume_token($dating, $phone['e164'], 'forgot_password', $otpToken)) {
-        lc_json_response(401, false, 'Please verify your mobile number with OTP before resetting password.', array(
-            'code' => 'OTP_REQUIRED',
-        ));
     }
 
     $hashedPassword = lc_hash_user_password($password);

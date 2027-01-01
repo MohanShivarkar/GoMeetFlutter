@@ -1,5 +1,5 @@
 {
-  "version": "1.0.17",
-  "build": "20270101_1700",
-  "notes": "P0-P4 security hardening, signed media, entitlements, refund webhook, iOS voice compat, UI & performance polish"
+  "version": "1.0.18",
+  "build": "20270101_1800",
+  "notes": "Strict Firestore security rules with startup Firebase Auth sync and OTP-first password reset"
 }

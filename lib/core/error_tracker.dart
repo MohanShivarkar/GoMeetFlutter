@@ -51,7 +51,7 @@ class ErrorTracker {
   static const int maxBufferedRecords = 50;
   static const String releaseVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.0.17',
+    defaultValue: '1.0.18',
   );
   static String get environment => kReleaseMode ? 'production' : 'development';
 

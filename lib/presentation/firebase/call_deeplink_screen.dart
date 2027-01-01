@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dating/core/ui.dart';
 import 'package:dating/data/localdatabase.dart';
+import 'package:dating/presentation/firebase/auth_firebase.dart';
 import 'package:dating/presentation/firebase/call_signal_helper.dart';
 import 'package:dating/presentation/firebase/pickup_callpage.dart';
 import 'package:dating/presentation/screens/BottomNavBar/bottombar.dart';
@@ -106,6 +107,11 @@ class _CallDeepLinkScreenState extends State<CallDeepLinkScreen> {
         (route) => false,
       );
       return;
+    }
+
+    if (widget.callLookupOverride == null) {
+      await FirebaseAuthService.ensureFirebaseCustomAuth(myUid);
+      if (!mounted) return;
     }
 
     final data = await _fetchActiveCall(myUid);

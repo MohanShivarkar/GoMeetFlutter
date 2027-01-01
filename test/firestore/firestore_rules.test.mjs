@@ -26,15 +26,19 @@ function runStaticRuleInvariants() {
   assert.doesNotMatch(rulesText, /allow read:\s*if true;/, 'No collection should allow unauthenticated public read');
   assert.doesNotMatch(rulesText, /allow read, create, update, delete:\s*if true;/, 'No call signaling should be publicly writable');
 
-  // 3. datingUser owner write & privileged field block
+  // 3. datingUser owner write/delete & privileged field block
   assert.match(rulesText, /match \/datingUser\/\{userId\}[\s\S]*?isOwner\(userId\)/,
     'datingUser writes must require isOwner(userId)');
+  assert.match(rulesText, /match \/datingUser\/\{userId\}[\s\S]*?allow delete: if isOwner\(userId\);/,
+    'datingUser delete must require isOwner(userId)');
   assert.match(rulesText, /hasAny\(\['is_admin', 'wallet', 'coin', 'plan_id', 'is_subscribe'\]\)/,
     'datingUser must block privileged financial/admin fields');
 
-  // 4. chat_rooms & messages membership + sender verification
-  assert.match(rulesText, /match \/chat_rooms\/\{chatRoomId\}[\s\S]*?isRoomMemberById\(chatRoomId\)/,
-    'chat_rooms must enforce participant membership');
+  // 4. chat_rooms (get + list) & messages membership + sender verification
+  assert.match(rulesText, /match \/chat_rooms\/\{chatRoomId\}[\s\S]*?allow get: if isRoomMemberById\(chatRoomId\)/,
+    'chat_rooms get must enforce participant membership');
+  assert.match(rulesText, /match \/chat_rooms\/\{chatRoomId\}[\s\S]*?allow list: if isSignedIn\(\)\s*&& request\.auth\.uid in resource\.data\.participants;/,
+    'chat_rooms list must require authenticated participant membership');
   assert.match(rulesText, /match \/message\/\{messageId\}[\s\S]*?request\.resource\.data\.get\('senderid', ''\) == request\.auth\.uid/,
     'Message creation must enforce senderId == request.auth.uid');
   assert.match(rulesText, /affectedKeys\(\)\s*\.hasOnly\(\['isRead', 'isDelivered', 'deletedFor'\]\)/,
@@ -46,7 +50,7 @@ function runStaticRuleInvariants() {
   assert.match(rulesText, /match \/user_calls\/\{userId\}[\s\S]*?allow read: if isOwner\(userId\);/,
     'user_calls read must be restricted to the callee owner');
 
-  console.log('PASS: All 8 static security rule invariants passed.');
+  console.log('PASS: All 10 static security rule invariants passed.');
 }
 
 async function runEmulatorSuiteIfAvailable() {

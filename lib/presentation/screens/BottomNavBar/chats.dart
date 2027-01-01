@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dating/data/localdatabase.dart';
 import 'package:dating/data/models/usermodel.dart';
+import 'package:dating/presentation/firebase/auth_firebase.dart';
 import 'package:dating/presentation/firebase/chatting_provider.dart';
 import 'package:dating/presentation/firebase/pickup_callpage.dart';
 import 'package:dating/presentation/screens/BottomNavBar/homeProvider/homeprovier.dart';
@@ -161,6 +162,7 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
       if (_chatReconnectAttempt < 5) _chatReconnectAttempt++;
     _chatReconnectTimer = Timer(Duration(seconds: delaySeconds), () {
       if (mounted && _currentUid == uid) {
+        unawaited(FirebaseAuthService.ensureFirebaseCustomAuth(uid));
         _subscribeChatRooms(uid);
       }
     });

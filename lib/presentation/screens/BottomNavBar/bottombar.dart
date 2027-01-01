@@ -4,6 +4,7 @@ import 'package:dating/core/ui.dart';
 import 'package:dating/data/localdatabase.dart';
 import 'package:dating/data/models/usermodel.dart';
 import 'package:dating/main.dart';
+import 'package:dating/presentation/firebase/auth_firebase.dart';
 import 'package:dating/presentation/firebase/pickup_callpage.dart';
 import 'package:dating/presentation/screens/BottomNavBar/match/browes.dart';
 import 'package:dating/presentation/screens/BottomNavBar/chats.dart';
@@ -408,7 +409,7 @@ class _BottomBarState extends State<BottomBar> {
   void initState() {
     super.initState();
     WebCallHelper.requestNotificationPermission();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) {
         return;
       }
@@ -417,6 +418,8 @@ class _BottomBarState extends State<BottomBar> {
       String uid = (homeProv.uid ?? homeProv.userlocalDataOrNull?.userLogin?.id ?? "").toString();
       if (uid.isNotEmpty) {
         _currentUserUid = uid;
+        await FirebaseAuthService.ensureFirebaseCustomAuth(uid);
+        if (!mounted) return;
         WebCallHelper.trackUserPresence(uid);
         _updateUserPresence(uid, true);
         _listenForCalls(uid);
@@ -428,29 +431,30 @@ class _BottomBarState extends State<BottomBar> {
           _updateUserPresence(uid, true);
         });
       } else {
-        Preferences.fetchUserDetails().then((raw) {
-          if (raw.isNotEmpty && mounted) {
-            try {
-              final userModel = userModelFromJson(raw);
-              final fetchedId = (userModel.userLogin?.id ?? "").toString();
-              if (fetchedId.isNotEmpty) {
-                _currentUserUid = fetchedId;
-                homeProv.uid = fetchedId;
-                homeProv.userlocalData = userModel;
-                WebCallHelper.trackUserPresence(fetchedId);
+        final raw = await Preferences.fetchUserDetails();
+        if (raw.isNotEmpty && mounted) {
+          try {
+            final userModel = userModelFromJson(raw);
+            final fetchedId = (userModel.userLogin?.id ?? "").toString();
+            if (fetchedId.isNotEmpty) {
+              _currentUserUid = fetchedId;
+              homeProv.uid = fetchedId;
+              homeProv.userlocalData = userModel;
+              await FirebaseAuthService.ensureFirebaseCustomAuth(fetchedId);
+              if (!mounted) return;
+              WebCallHelper.trackUserPresence(fetchedId);
+              _updateUserPresence(fetchedId, true);
+              _listenForCalls(fetchedId);
+              _listenForIncomingMessages(fetchedId);
+              unawaited(PushNotificationManager.instance.syncTokenForUser(fetchedId));
+              PushNotificationManager.instance.consumePendingNavigation();
+              _heartbeatTimer?.cancel();
+              _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) {
                 _updateUserPresence(fetchedId, true);
-                _listenForCalls(fetchedId);
-                _listenForIncomingMessages(fetchedId);
-                unawaited(PushNotificationManager.instance.syncTokenForUser(fetchedId));
-                PushNotificationManager.instance.consumePendingNavigation();
-                _heartbeatTimer?.cancel();
-                _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-                  _updateUserPresence(fetchedId, true);
-                });
-              }
-            } catch (_) {}
-          }
-        });
+              });
+            }
+          } catch (_) {}
+        }
       }
     });
   }

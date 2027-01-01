@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dating/data/localdatabase.dart';
+import 'package:dating/presentation/firebase/auth_firebase.dart';
 import 'package:dating/presentation/firebase/call_deeplink_screen.dart';
 import 'package:dating/presentation/firebase/call_signal_helper.dart';
 import 'package:dating/presentation/screens/BottomNavBar/home_screen.dart';
@@ -63,6 +64,20 @@ class _CorePwaHomeScreenState extends State<CorePwaHomeScreen> {
     }
 
     if (session != null) {
+      final userLogin = session['UserLogin'];
+      final uid = (userLogin is Map && userLogin['id'] != null)
+          ? userLogin['id'].toString().trim()
+          : (session['id'] ?? '').toString().trim();
+      if (uid.isNotEmpty) {
+        try {
+          await FirebaseAuthService.ensureFirebaseCustomAuth(uid)
+              .timeout(const Duration(seconds: 5));
+        } catch (_) {}
+        if (!mounted) {
+          return;
+        }
+      }
+
       final currentUri = Uri.base;
       if (CallSignalHelper.isCallDeepLinkUri(currentUri)) {
         final typeHint = CallSignalHelper.parseCallDeepLinkTypeFromUri(currentUri);

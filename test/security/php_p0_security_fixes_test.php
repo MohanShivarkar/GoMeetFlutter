@@ -209,6 +209,13 @@ try {
     ));
     p0_assert($fpBadOtp['status'] === 401 && ($fpBadOtp['json']['code'] ?? '') === 'OTP_REQUIRED', 'P0-03: forget_password.php rejects forged otp_token with 401 OTP_REQUIRED');
 
+    $fpUnknownMob = p0_http('POST', "{$baseUrl}/forget_password.php", array(
+        'mobile' => '9999999999',
+        'ccode' => '+91',
+        'password' => 'AttackerPass123!',
+    ));
+    p0_assert($fpUnknownMob['status'] === 401 && ($fpUnknownMob['json']['code'] ?? '') === 'OTP_REQUIRED', 'P0-03: forget_password.php returns 401 OTP_REQUIRED for unregistered mobile (no user enumeration)');
+
     // --- P0-04: giftbuy.php rejects unknown gifts & ignores client coin=0 ---
     $testGiftImg = "images/gift/p0_test_rose_{$rand}.png";
     $gSt = lc_statement($db, 'INSERT INTO tbl_gift (img, price, status) VALUES (?, 25, 1)', 's', array($testGiftImg));
