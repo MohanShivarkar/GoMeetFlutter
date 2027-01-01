@@ -7,8 +7,8 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     $data = lc_request_json();
-    $mobile = isset($data['mobile']) ? trim(strip_tags((string)$data['mobile'])) : '';
-    $password = isset($data['password']) ? strip_tags((string)$data['password']) : '';
+    $mobile = isset($data['mobile']) ? lc_strip_invisible_unicode(strip_tags((string)$data['mobile'])) : '';
+    $password = isset($data['password']) ? (string)$data['password'] : '';
     $ccode = lc_normalize_ccode(isset($data['ccode']) ? (string)$data['ccode'] : '');
     $otpToken = isset($data['otp_token']) ? trim((string)$data['otp_token']) : '';
 

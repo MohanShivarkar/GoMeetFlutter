@@ -53,6 +53,53 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _identifierError;
   String? _passwordError;
 
+  static String _sanitizeLoginIdentifier(String raw) {
+    return raw
+        .replaceAll('\u00A0', ' ')
+        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]'), '')
+        .trim();
+  }
+
+  void _submitLogin() {
+    final cubit = BlocProvider.of<OnbordingCubit>(context, listen: false);
+    if (cubit.state is LoadingState) {
+      return;
+    }
+    final identifier = _sanitizeLoginIdentifier(onBordingProvider.emailLogin.text);
+    final password = onBordingProvider.passwordLogin.text;
+    String? idErr;
+    String? passErr;
+    if (identifier.isEmpty) {
+      idErr = "Please enter your email or mobile number.";
+    } else if (!identifier.contains('@') &&
+        identifier.replaceAll(RegExp(r'\D'), '').length < 6) {
+      idErr = "Enter a valid email address or mobile number.";
+    }
+    if (password.isEmpty) {
+      passErr = "Please enter your password.";
+    } else if (password.length < 4) {
+      passErr = "Password is too short.";
+    }
+    if (idErr != null || passErr != null) {
+      setState(() {
+        _identifierError = idErr;
+        _passwordError = passErr;
+      });
+      return;
+    }
+    setState(() {
+      _identifierError = null;
+      _passwordError = null;
+    });
+    TextInput.finishAutofillContext();
+    cubit.loginWithEmailPass(
+      context: context,
+      mobile: identifier,
+      password: password,
+      ccode: "+91",
+    );
+  }
+
   Future<void> _showMfaChallengeDialog(MfaRequiredState mfaState) async {
     final codeCtrl = TextEditingController();
     String? dialogError;
@@ -370,73 +417,89 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizBoxH(size: 0.04),
-                    Text(
-                      "${AppLocalizations.of(context)?.translate("Email or MobileNumber") ?? "Email or Mobile Number"} *",
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
+                    AutofillGroup(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "${AppLocalizations.of(context)?.translate("Email or MobileNumber") ?? "Email or Mobile Number"} *",
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
                           ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextFieldPro(
-                        textalingn: TextAlign.start,
-                        prefixIconIconPath: "assets/icons/envelope.svg",
-                        inputType: TextInputType.text,
-                        controller: onBordingProvider.emailLogin,
-                        onChangee: (_) {
-                          if (_identifierError != null) {
-                            setState(() => _identifierError = null);
-                          }
-                        },
-                        hintText: AppLocalizations.of(context)?.translate("Email or MobileNumber") ?? "Email or MobileNumber"
-                    ),
-                    if (_identifierError != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        _identifierError!,
-                        style: const TextStyle(
-                          color: Colors.redAccent,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                    const SizBoxH(size: 0.02),
-                    Text(
-                      "${AppLocalizations.of(context)?.translate("Password") ?? "Password"} *",
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
+                          const SizedBox(height: 6),
+                          TextFieldPro(
+                            textalingn: TextAlign.start,
+                            prefixIconIconPath: "assets/icons/envelope.svg",
+                            inputType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [
+                              AutofillHints.username,
+                              AutofillHints.email,
+                              AutofillHints.telephoneNumber,
+                            ],
+                            controller: onBordingProvider.emailLogin,
+                            onChangee: (_) {
+                              if (_identifierError != null) {
+                                setState(() => _identifierError = null);
+                              }
+                            },
+                            hintText: AppLocalizations.of(context)?.translate("Email or MobileNumber") ?? "Email or MobileNumber",
                           ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextFieldPro(
-                        surfixOntap: () {
-                          onBordingProvider.updatebloginPass();
-                        },
-                        obscureText: onBordingProvider.loginpassObs,
-                        textalingn: TextAlign.start,
-                        prefixIconIconPath: "assets/icons/unlock.svg",
-                        suffixIconPath: onBordingProvider.loginpassObs
-                            ? "assets/icons/eye-slash.svg"
-                            : "assets/icons/eye.svg",
-                        controller: onBordingProvider.passwordLogin,
-                        onChangee: (_) {
-                          if (_passwordError != null) {
-                            setState(() => _passwordError = null);
-                          }
-                        },
-                        hintText: AppLocalizations.of(context)?.translate("Password") ?? "Password"
-                    ),
-                    if (_passwordError != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        _passwordError!,
-                        style: const TextStyle(
-                          color: Colors.redAccent,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                        ),
+                          if (_identifierError != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              _identifierError!,
+                              style: const TextStyle(
+                                color: Colors.redAccent,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                          const SizBoxH(size: 0.02),
+                          Text(
+                            "${AppLocalizations.of(context)?.translate("Password") ?? "Password"} *",
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                          const SizedBox(height: 6),
+                          TextFieldPro(
+                            surfixOntap: () {
+                              onBordingProvider.updatebloginPass();
+                            },
+                            obscureText: onBordingProvider.loginpassObs,
+                            textalingn: TextAlign.start,
+                            prefixIconIconPath: "assets/icons/unlock.svg",
+                            suffixIconPath: onBordingProvider.loginpassObs
+                                ? "assets/icons/eye-slash.svg"
+                                : "assets/icons/eye.svg",
+                            textInputAction: TextInputAction.done,
+                            autofillHints: const [AutofillHints.password],
+                            onFieldSubmitted: (_) => _submitLogin(),
+                            controller: onBordingProvider.passwordLogin,
+                            onChangee: (_) {
+                              if (_passwordError != null) {
+                                setState(() => _passwordError = null);
+                              }
+                            },
+                            hintText: AppLocalizations.of(context)?.translate("Password") ?? "Password",
+                          ),
+                          if (_passwordError != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              _passwordError!,
+                              style: const TextStyle(
+                                color: Colors.redAccent,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
+                    ),
                     const SizBoxH(size: 0.02),
                     RichText(
                         text: TextSpan(children: [
@@ -457,44 +520,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           : (AppLocalizations.of(context)?.translate("Sign In") ?? "Sign In"),
                       titleColor: Colors.white,
                       bgColor: AppColors.appColor,
-                      onTap: () {
-                        final cubit = BlocProvider.of<OnbordingCubit>(context, listen: false);
-                        if (cubit.state is LoadingState) {
-                          return;
-                        }
-                        final identifier = onBordingProvider.emailLogin.text.trim();
-                        final password = onBordingProvider.passwordLogin.text;
-                        String? idErr;
-                        String? passErr;
-                        if (identifier.isEmpty) {
-                          idErr = "Please enter your email or mobile number.";
-                        } else if (!identifier.contains('@') &&
-                            identifier.replaceAll(RegExp(r'\D'), '').length < 6) {
-                          idErr = "Enter a valid email address or mobile number.";
-                        }
-                        if (password.isEmpty) {
-                          passErr = "Please enter your password.";
-                        } else if (password.length < 4) {
-                          passErr = "Password is too short.";
-                        }
-                        if (idErr != null || passErr != null) {
-                          setState(() {
-                            _identifierError = idErr;
-                            _passwordError = passErr;
-                          });
-                          return;
-                        }
-                        setState(() {
-                          _identifierError = null;
-                          _passwordError = null;
-                        });
-                        cubit.loginWithEmailPass(
-                          context: context,
-                          mobile: identifier,
-                          password: password,
-                          ccode: "+91",
-                        );
-                      },
+                      onTap: _submitLogin,
                     ),
                     const SizBoxH(size: 0.04),
                     // onbordingCubit.smaTypeApiModel?.socialLoginEnabled == "No" ? const SizedBox() :    LoginWithButton(

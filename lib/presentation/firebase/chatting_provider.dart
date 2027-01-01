@@ -1229,146 +1229,182 @@ updateIsSearch(){
               ),
             ),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              IconButton(
-                tooltip: 'Attach photo or file',
-                padding: const EdgeInsets.all(4),
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                onPressed: () => _showAttachmentOptions(
-                  context: context,
-                  receiverId: resiverUserId.toString(),
-                  receiverName: receiverName,
-                  receiverPic: receiverPic,
-                ),
-                icon: Icon(
-                  Icons.attach_file_rounded,
-                  size: 21,
-                  color: Theme.of(context).indicatorColor.withOpacity(0.75),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Paste from clipboard',
-                padding: const EdgeInsets.all(4),
-                constraints: const BoxConstraints(minWidth: 30, minHeight: 32),
-                onPressed: pasteFromClipboard,
-                icon: Icon(
-                  Icons.content_paste_rounded,
-                  size: 19,
-                  color: Theme.of(context).indicatorColor.withOpacity(0.7),
-                ),
-              ),
-              Expanded(
-                child: TextField(
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  focusNode: focusnodee,
-                  controller: controller,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => sendMessage(
-                    resiverUserId: resiverUserId,
-                    fmctoken: fmctoken,
+              SizedBox(
+                height: 44,
+                child: IconButton(
+                  tooltip: 'Attach photo or file',
+                  padding: const EdgeInsets.all(4),
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  onPressed: () => _showAttachmentOptions(
                     context: context,
+                    receiverId: resiverUserId.toString(),
                     receiverName: receiverName,
                     receiverPic: receiverPic,
                   ),
-                  decoration: InputDecoration(
-                      isDense: true,
-                      contentPadding: const EdgeInsets.all(12),
-                      suffixIcon: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          InkWell(
-                            onTap: ontap,
-                            child: icon,
-                          ),
-                          if (!isEditingCurrent) ...[
-                            const SizedBox(width: 4),
-                            InkWell(
-                              onTap: ontap1,
-                              child: SvgPicture.asset(images, height: 26, width: 26),
-                            ),
-                            const SizedBox(width: 4),
-                            InkWell(
-                              onTap: startVoiceRecording,
-                              child: Padding(
-                                padding: const EdgeInsets.all(4.0),
-                                child: Icon(
-                                  Icons.mic_none_rounded,
-                                  size: 24,
-                                  color: AppColors.appColor,
-                                ),
-                              ),
-                            ),
-                          ],
-                          InkWell(
-                            onTap: isSendingMessage
-                                ? null
-                                : () {
-                                    sendMessage(
-                                      resiverUserId: resiverUserId,
-                                      fmctoken: fmctoken,
-                                      context: context,
-                                      receiverName: receiverName,
-                                      receiverPic: receiverPic,
-                                    );
-                                  },
-                            child: Container(
-                              margin: const EdgeInsets.all(5),
-                              height: 38,
-                              width: 38,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: isSendingMessage
-                                    ? AppColors.appColor.withOpacity(0.6)
-                                    : AppColors.appColor,
-                              ),
-                              child: Center(
-                                child: isSendingMessage
-                                    ? const SizedBox(
-                                        height: 18,
-                                        width: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : isEditingCurrent
-                                        ? const Icon(
-                                            Icons.check_rounded,
-                                            color: Colors.white,
-                                            size: 20,
-                                          )
-                                        : SvgPicture.asset("assets/icons/Send.svg"),
-                              ),
-                            ),
-                          ),
-                        ],
+                  icon: Icon(
+                    Icons.attach_file_rounded,
+                    size: 21,
+                    color: Theme.of(context).indicatorColor.withOpacity(0.75),
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: 44,
+                child: IconButton(
+                  tooltip: 'Paste from clipboard',
+                  padding: const EdgeInsets.all(4),
+                  constraints: const BoxConstraints(minWidth: 30, minHeight: 32),
+                  onPressed: pasteFromClipboard,
+                  icon: Icon(
+                    Icons.content_paste_rounded,
+                    size: 19,
+                    color: Theme.of(context).indicatorColor.withOpacity(0.7),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge(
+                    focusnodee != null ? [focusnodee] : const [],
+                  ),
+                  builder: (context, child) {
+                    final hasFocus = focusnodee?.hasFocus ?? false;
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: hasFocus
+                              ? AppColors.appColor
+                              : (Theme.of(context).dividerTheme.color ??
+                                  Theme.of(context).dividerColor),
+                        ),
                       ),
-                      hintStyle: Theme.of(context).textTheme.bodySmall,
-                      hintText: isEditingCurrent
-                          ? 'Edit message...'
-                          : (AppLocalizations.of(context)?.translate("Say Something..") ??
-                              "Say Something.."),
-                      fillColor: Theme.of(context).cardColor,
-                      filled: true,
-                      border: OutlineInputBorder(
-                          borderSide: BorderSide(
-                              color: Theme.of(context).dividerTheme.color ??
-                                  Theme.of(context).dividerColor),
-                          borderRadius: BorderRadius.circular(12)),
-                      enabledBorder: OutlineInputBorder(
-                          borderSide: BorderSide(
-                              color: Theme.of(context).dividerTheme.color ??
-                                  Theme.of(context).dividerColor),
-                          borderRadius: BorderRadius.circular(12)),
-                      focusedBorder: OutlineInputBorder(
-                          borderSide: BorderSide(color: AppColors.appColor),
-                          borderRadius: BorderRadius.circular(12)),
-                      disabledBorder: OutlineInputBorder(
-                          borderSide: BorderSide(
-                              color: Theme.of(context).dividerTheme.color ??
-                                  Theme.of(context).dividerColor),
-                          borderRadius: BorderRadius.circular(12))),
+                      child: child,
+                    );
+                  },
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          style: Theme.of(context).textTheme.bodyMedium,
+                          focusNode: focusnodee,
+                          controller: controller,
+                          keyboardType: TextInputType.multiline,
+                          textInputAction: TextInputAction.newline,
+                          minLines: 1,
+                          maxLines: 5,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            contentPadding:
+                                const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                            hintStyle: Theme.of(context).textTheme.bodySmall,
+                            hintText: isEditingCurrent
+                                ? 'Edit message...'
+                                : (AppLocalizations.of(context)
+                                        ?.translate("Say Something..") ??
+                                    "Say Something.."),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            filled: false,
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 44,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              InkWell(
+                                onTap: ontap,
+                                child: icon,
+                              ),
+                              if (!isEditingCurrent) ...[
+                                const SizedBox(width: 4),
+                                InkWell(
+                                  onTap: ontap1,
+                                  child: SvgPicture.asset(
+                                    images,
+                                    height: 24,
+                                    width: 24,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                InkWell(
+                                  onTap: startVoiceRecording,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(2.0),
+                                    child: Icon(
+                                      Icons.mic_none_rounded,
+                                      size: 23,
+                                      color: AppColors.appColor,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              SizedBox(
+                height: 44,
+                child: Center(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: isSendingMessage
+                        ? null
+                        : () {
+                            sendMessage(
+                              resiverUserId: resiverUserId,
+                              fmctoken: fmctoken,
+                              context: context,
+                              receiverName: receiverName,
+                              receiverPic: receiverPic,
+                            );
+                          },
+                    child: Container(
+                      height: 40,
+                      width: 40,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isSendingMessage
+                            ? AppColors.appColor.withOpacity(0.6)
+                            : AppColors.appColor,
+                      ),
+                      child: Center(
+                        child: isSendingMessage
+                            ? const SizedBox(
+                                height: 18,
+                                width: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : isEditingCurrent
+                                ? const Icon(
+                                    Icons.check_rounded,
+                                    color: Colors.white,
+                                    size: 20,
+                                  )
+                                : SvgPicture.asset("assets/icons/Send.svg"),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],

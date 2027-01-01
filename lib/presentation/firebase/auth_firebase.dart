@@ -66,7 +66,7 @@ class FirebaseAuthService extends ChangeNotifier {
         "isOnline": true,
         "lastActive": FieldValue.serverTimestamp(),
         "pro_pic": proPicPath
-      }, SetOptions(merge: true));
+      }, SetOptions(merge: true)).timeout(const Duration(seconds: 4));
     } catch (e) {
       print("+++++++ FirebaseAuthException +++++ $e");
     }
@@ -92,7 +92,7 @@ class FirebaseAuthService extends ChangeNotifier {
         "isOnline": true,
         "lastActive": FieldValue.serverTimestamp(),
         "pro_pic": proPicPath
-      }, SetOptions(merge: true));
+      }, SetOptions(merge: true)).timeout(const Duration(seconds: 4));
     } catch (e) {
       print("+++++++ FirebaseAuthException +++++ $e");
     }

@@ -371,8 +371,12 @@ class OnbordingCubit extends Cubit<OnbordingState> {
   Future loginWithEmailPass({required String mobile, required String password, required String ccode, required context}) async {
     emit(LoadingState());
     try {
+      final cleanMobile = mobile
+          .replaceAll('\u00A0', ' ')
+          .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]'), '')
+          .trim();
       Map data = {
-        "mobile": mobile.trim(),
+        "mobile": cleanMobile,
         "password": password,
         "ccode": normalizeCountryCode(ccode),
       };
@@ -492,9 +496,14 @@ class OnbordingCubit extends Cubit<OnbordingState> {
       );
       if (result.success) {
         if (context.mounted) {
+          final prov = Provider.of<OnBordingProvider>(context, listen: false);
+          prov.passwordLogin.clear();
+          prov.pass.clear();
+          prov.newPass.clear();
+          Fluttertoast.showToast(msg: result.message);
           Navigator.pushNamedAndRemoveUntil(context, AuthScreen.authScreenRoute, (route) => false);
         }
-        emit(ErrorState(result.message));
+        emit(InitState());
       } else {
         if (context.mounted && Navigator.canPop(context)) {
           Navigator.pop(context);

@@ -20,6 +20,9 @@ class TextFieldPro extends StatelessWidget {
   final void Function()? surfixOntap;
   final bool? enabledd;
   final Color? svgColor;
+  final TextInputAction? textInputAction;
+  final void Function(String)? onFieldSubmitted;
+  final Iterable<String>? autofillHints;
   const TextFieldPro(
       {super.key,
       required this.controller,
@@ -36,7 +39,11 @@ class TextFieldPro extends StatelessWidget {
       this.enabledd,
       this.prefixIconIconPath,
       this.surfixOntap,
-      this.obscureText, this.svgColor});
+      this.obscureText,
+      this.svgColor,
+      this.textInputAction,
+      this.onFieldSubmitted,
+      this.autofillHints});
 
   @override
   Widget build(BuildContext context) {
@@ -48,10 +55,12 @@ class TextFieldPro extends StatelessWidget {
       minLines: 1,
       inputFormatters: format ?? [],
       onChanged: onChangee,
+      onFieldSubmitted: onFieldSubmitted,
+      textInputAction: textInputAction,
       readOnly: readOnly ?? false,
       autocorrect: false,
       enableSuggestions: false,
-      autofillHints: const [],
+      autofillHints: autofillHints ?? const [],
       style: Theme.of(context).textTheme.bodyMedium,
       controller: controller,
       textAlign: textalingn ?? TextAlign.center,

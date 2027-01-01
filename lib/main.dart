@@ -60,7 +60,11 @@ Future<void> main() async {
   );
 
   if (kIsWeb) {
-    await FirebaseAuth.instance.setPersistence(Persistence.LOCAL);
+    try {
+      await FirebaseAuth.instance.setPersistence(Persistence.LOCAL);
+    } catch (_) {
+      // macOS Safari Private Browsing / strict storage policies may reject LOCAL persistence.
+    }
   } else {
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   }
