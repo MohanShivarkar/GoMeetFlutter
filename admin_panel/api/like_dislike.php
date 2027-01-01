@@ -87,39 +87,6 @@ try {
         );
     }
 
-    if ($result['new_like'] && !empty($set['one_key']) &&
-        !empty($set['one_hash']) && function_exists('curl_init')) {
-        $sender = lc_user($dating, $uid);
-        $notification = array(
-            'app_id' => $set['one_key'],
-            'included_segments' => array('Active Users'),
-            'filters' => array(array(
-                'field' => 'tag',
-                'key' => 'user_id',
-                'relation' => '=',
-                'value' => $profileId,
-            )),
-            'contents' => array('en' => ($sender['name'] ?? 'Someone') . ', Someone Liked You.'),
-            'headings' => array('en' => 'Like Profile!!'),
-        );
-        $request = curl_init('https://onesignal.com/api/v1/notifications');
-        curl_setopt($request, CURLOPT_HTTPHEADER, array(
-            'Content-Type: application/json; charset=utf-8',
-            'Authorization: Basic ' . $set['one_hash'],
-        ));
-        curl_setopt($request, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($request, CURLOPT_POST, true);
-        curl_setopt($request, CURLOPT_POSTFIELDS, json_encode($notification));
-        curl_setopt($request, CURLOPT_CONNECTTIMEOUT, 5);
-        curl_setopt($request, CURLOPT_TIMEOUT, 10);
-        $notificationResponse = curl_exec($request);
-        $notificationStatus = curl_getinfo($request, CURLINFO_HTTP_CODE);
-        if ($notificationResponse === false || $notificationStatus >= 400) {
-            error_log('Like notification request failed: ' . curl_error($request));
-        }
-        curl_close($request);
-    }
-
     lc_action_response(
         200,
         true,

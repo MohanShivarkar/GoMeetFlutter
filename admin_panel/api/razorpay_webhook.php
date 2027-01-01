@@ -61,8 +61,87 @@ function lc_process_razorpay_webhook(
     }
 
     $eventName = (string)($event['event'] ?? '');
-    if ($eventName !== 'payment.captured' && $eventName !== 'order.paid') {
+    $isCaptureEvent = ($eventName === 'payment.captured' || $eventName === 'order.paid');
+    $isReversalEvent = in_array($eventName, ['refund.processed', 'payment.refunded', 'payment.dispute.created'], true);
+
+    if (!$isCaptureEvent && !$isReversalEvent) {
         return ['http_code' => 200, 'body' => ['ok' => true, 'ignored' => $eventName]];
+    }
+
+    if ($isReversalEvent) {
+        lc_razorpay_ensure_table($dating);
+        $dating->query("CREATE TABLE IF NOT EXISTS `tbl_razorpay_webhook_events` (
+            `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `event_id` VARCHAR(128) NOT NULL,
+            `event_type` VARCHAR(64) NOT NULL,
+            `order_id` VARCHAR(64) NOT NULL DEFAULT '',
+            `payment_id` VARCHAR(64) NOT NULL DEFAULT '',
+            `received_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uniq_rzp_event_id` (`event_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        $refundEntity = $event['payload']['refund']['entity'] ?? null;
+        $paymentEntity = $event['payload']['payment']['entity'] ?? null;
+        $disputeEntity = $event['payload']['dispute']['entity'] ?? null;
+
+        $paymentId = '';
+        $orderId = '';
+        if (is_array($refundEntity)) {
+            $paymentId = trim((string)($refundEntity['payment_id'] ?? ''));
+        }
+        if ($paymentId === '' && is_array($disputeEntity)) {
+            $paymentId = trim((string)($disputeEntity['payment_id'] ?? ''));
+        }
+        if (is_array($paymentEntity)) {
+            if ($paymentId === '') {
+                $paymentId = trim((string)($paymentEntity['id'] ?? ''));
+            }
+            $orderId = trim((string)($paymentEntity['order_id'] ?? ''));
+        }
+
+        if ($paymentId === '' && $orderId === '') {
+            return ['http_code' => 400, 'body' => ['ok' => false, 'code' => 'MISSING_IDS', 'error' => 'Missing payment_id or order_id for reversal event.']];
+        }
+
+        $dedupeId = trim($eventIdHeader) !== ''
+            ? substr(trim($eventIdHeader), 0, 128)
+            : 'hash:' . hash('sha256', $eventName . '|' . $orderId . '|' . $paymentId);
+
+        $dedupeStmt = $dating->prepare(
+            'INSERT IGNORE INTO tbl_razorpay_webhook_events (event_id, event_type, order_id, payment_id) VALUES (?, ?, ?, ?)'
+        );
+        $dedupeStmt->bind_param('ssss', $dedupeId, $eventName, $orderId, $paymentId);
+        $dedupeStmt->execute();
+        $isNewEvent = ($dedupeStmt->affected_rows === 1);
+        $dedupeStmt->close();
+
+        if (!$isNewEvent) {
+            return ['http_code' => 200, 'body' => ['ok' => true, 'duplicate_event' => true, 'payment_id' => $paymentId]];
+        }
+
+        $orderRow = null;
+        if ($paymentId !== '') {
+            $stmt = $dating->prepare('SELECT * FROM tbl_razorpay_orders WHERE payment_id = ? LIMIT 1');
+            $stmt->bind_param('s', $paymentId);
+            $stmt->execute();
+            $orderRow = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+        }
+        if (!$orderRow && $orderId !== '') {
+            $stmt = $dating->prepare('SELECT * FROM tbl_razorpay_orders WHERE order_id = ? LIMIT 1');
+            $stmt->bind_param('s', $orderId);
+            $stmt->execute();
+            $orderRow = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+        }
+
+        if (!$orderRow) {
+            return ['http_code' => 200, 'body' => ['ok' => true, 'ignored' => 'unknown_order']];
+        }
+
+        $rev = lc_razorpay_reverse_order($dating, $orderRow, $eventName, $dedupeId);
+        return ['http_code' => !empty($rev['ok']) ? 200 : 500, 'body' => $rev];
     }
 
     $paymentEntity = $event['payload']['payment']['entity'] ?? null;

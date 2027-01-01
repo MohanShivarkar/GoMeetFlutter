@@ -75,14 +75,22 @@ $apiKey = '';
 $interest_per = array();
 
 try {
+    $isProdEnv = (strtolower(trim((string)(getenv('LOVECLOUD_ENV') ?: ''))) === 'production');
     $dbHost = getenv('DB_HOST') ?: '127.0.0.1';
-    $dbUser = getenv('DB_USER') ?: 'root';
+    $dbUser = getenv('DB_USER') ?: ($isProdEnv ? '' : 'root');
     $dbPass = getenv('DB_PASS');
     if ($dbPass === false) {
-        $dbPass = 'Sabc@123';
+        if ($isProdEnv || !in_array($dbHost, array('127.0.0.1', 'localhost'), true)) {
+            throw new RuntimeException('Database credentials are not configured.');
+        }
+        $localCredFile = __DIR__ . '/.db_local.php';
+        $dbPass = is_file($localCredFile) ? (string)(include $localCredFile) : '';
     }
-    $dbName = getenv('DB_NAME') ?: 'gomeet_dev';
+    $dbName = getenv('DB_NAME') ?: ($isProdEnv ? '' : 'gomeet_dev');
     $dbPort = (int)(getenv('DB_PORT') ?: 3308);
+    if ($dbUser === '' || $dbName === '') {
+        throw new RuntimeException('Database configuration is incomplete.');
+    }
     $connectTimeout = max(1, (int)(getenv('DB_CONNECT_TIMEOUT') ?: 5));
     $readTimeout = max(2, (int)(getenv('DB_READ_TIMEOUT') ?: 15));
 

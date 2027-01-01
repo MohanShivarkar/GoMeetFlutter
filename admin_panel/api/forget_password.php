@@ -16,8 +16,9 @@ try {
         lc_json_response(400, false, 'Something Went wrong  try again !');
     }
 
-    if (strlen($password) < LC_MIN_PASSWORD_LEN) {
-        lc_json_response(422, false, 'Password must be at least 6 characters.');
+    $passwordErr = lc_validate_new_password($password);
+    if ($passwordErr !== null) {
+        lc_json_response(422, false, $passwordErr);
     }
 
     $user = lc_row(
@@ -35,16 +36,16 @@ try {
         lc_json_response(403, false, 'This account is unavailable.');
     }
 
-    if (lc_otp_is_required($set)) {
-        $phone = lc_otp_normalize_phone($mobile, $ccode);
-        if ($phone === null || !lc_otp_consume_token($dating, $phone['e164'], 'forgot_password', $otpToken)) {
-            lc_json_response(401, false, 'Please verify your mobile number with OTP before resetting password.', array(
-                'code' => 'OTP_REQUIRED',
-            ));
-        }
+    // Always require a verified single-use server-issued OTP token for password reset.
+    // Never fail open even if tbl_setting.otp_auth is toggled off.
+    $phone = lc_otp_normalize_phone($mobile, $ccode);
+    if ($phone === null || !lc_otp_consume_token($dating, $phone['e164'], 'forgot_password', $otpToken)) {
+        lc_json_response(401, false, 'Please verify your mobile number with OTP before resetting password.', array(
+            'code' => 'OTP_REQUIRED',
+        ));
     }
 
-    $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+    $hashedPassword = lc_hash_user_password($password);
     $stmt = lc_statement(
         $dating,
         'UPDATE tbl_user SET password = ? WHERE id = ? AND status = 1',

@@ -255,7 +255,7 @@ class _CreatStepsState extends State<CreatSteps> {
                 } else if (onBordingProvider.selectHobi.length <= 5 &&
                     onBordingProvider.stepsCount == 6) {
                   Fluttertoast.showToast(msg: AppLocalizations.of(context)?.translate("Please Select Hobies") ?? "Please Select Hobies");
-                } else if (onBordingProvider.selectedLanguage.isNotEmpty &&
+                } else if (onBordingProvider.selectedLanguage.isEmpty &&
                     onBordingProvider.stepsCount == 7) {
                   Fluttertoast.showToast(msg: AppLocalizations.of(context)?.translate("Please Select Language") ?? "Please Select Language");
                 } else if (onBordingProvider.selectReligion < 0 &&
@@ -431,7 +431,7 @@ class _CreatStepsState extends State<CreatSteps> {
             const SizBoxH(size: 0.018),
             TextFieldPro(
               controller: onBordingProvider.name,
-              hintText: AppLocalizations.of(context)?.translate("Frist Name") ?? "Frist Name",
+              hintText: AppLocalizations.of(context)?.translate("First Name") ?? "First Name",
               onChangee: (e) {
                 onBordingProvider.updateNameFiled(
                     controller: onBordingProvider.name, value: e);
@@ -518,7 +518,7 @@ class _CreatStepsState extends State<CreatSteps> {
           IntlPhoneField(
             initialCountryCode: "IN",
             keyboardType: TextInputType.number,
-            cursorColor: Colors.black,
+            cursorColor: Theme.of(context).colorScheme.onSurface,
             showCountryFlag: false,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             disableLengthCheck: true,
@@ -605,6 +605,12 @@ class _CreatStepsState extends State<CreatSteps> {
                               height: 200,
                               child: CupertinoDatePicker(
                                 mode: CupertinoDatePickerMode.date,
+                                minimumYear: 1924,
+                                maximumDate: DateTime(
+                                  DateTime.now().year - 18,
+                                  DateTime.now().month,
+                                  DateTime.now().day,
+                                ),
                                 initialDateTime: DateTime(2000, 1, 1),
                                 onDateTimeChanged: (DateTime newDateTime) {
                                   onBordingProvider.updatebdate(newDateTime);
@@ -718,7 +724,7 @@ class _CreatStepsState extends State<CreatSteps> {
             ),
             const SizBoxH(size: 0.012),
             Text(
-              AppLocalizations.of(context)?.translate("Choose the type of relationship you're seeking on Datify. Love, friendship, or something in between—it's your choice.") ?? "Choose the type of relationship you're seeking on Datify. Love, friendship, or something in between—it's your choice.",
+              AppLocalizations.of(context)?.translate("Choose the type of relationship you're seeking on LoveCloud. Love, friendship, or something in between—it's your choice.") ?? "Choose the type of relationship you're seeking on LoveCloud. Love, friendship, or something in between—it's your choice.",
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizBoxH(size: 0.018),
@@ -824,7 +830,8 @@ class _CreatStepsState extends State<CreatSteps> {
   }
 
   Widget step7() {
-    return Padding(
+    return SingleChildScrollView(
+      child: Padding(
       padding: const EdgeInsets.only(bottom: 20, left: 20, right: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1016,6 +1023,7 @@ class _CreatStepsState extends State<CreatSteps> {
                     )
         ],
       ),
+    ),
     );
   }
 
@@ -1223,7 +1231,8 @@ class _CreatStepsState extends State<CreatSteps> {
   }
 
   Widget step9() {
-    return Padding(
+    return SingleChildScrollView(
+      child: Padding(
       padding: const EdgeInsets.only(bottom: 20, left: 20, right: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1382,11 +1391,13 @@ class _CreatStepsState extends State<CreatSteps> {
                     )
         ],
       ),
+    ),
     );
   }
 
   Widget step10() {
-    return Padding(
+    return SingleChildScrollView(
+      child: Padding(
       padding: const EdgeInsets.only(bottom: 20, left: 20, right: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1441,11 +1452,13 @@ class _CreatStepsState extends State<CreatSteps> {
               }),
         ],
       ),
+    ),
     );
   }
 
   Widget step11() {
-    return Padding(
+    return SingleChildScrollView(
+      child: Padding(
       padding: const EdgeInsets.only(bottom: 20, left: 20, right: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1931,6 +1944,7 @@ class _CreatStepsState extends State<CreatSteps> {
           ),
         ],
       ),
+    ),
     );
   }
 }

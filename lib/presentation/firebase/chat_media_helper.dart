@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
+
+import 'package:dating/core/api.dart';
 
 /// Supported chat message content types.
 class ChatMessageType {
@@ -192,6 +196,175 @@ class ChatMediaHelper {
     return false;
   }
 
+  static final Map<String, _SignedMediaEntry> _signedUrlCache = {};
+  static final Map<String, Future<String>> _inFlightSignRequests = {};
+
+  static String _normalizeApiBase(String baseUrlApi) => baseUrlApi.endsWith('/')
+      ? baseUrlApi.substring(0, baseUrlApi.length - 1)
+      : baseUrlApi;
+
+  static String _normalizeMediaPath(String rawUrl) {
+    final cleaned = rawUrl.trim();
+    return cleaned.startsWith('/') ? cleaned.substring(1) : cleaned;
+  }
+
+  static String _cacheKey(String normalizedPath, bool download, String? fileName) {
+    final cleanName = (fileName ?? '').trim();
+    return '$normalizedPath|${download ? '1' : '0'}|$cleanName';
+  }
+
+  /// Clears all cached short-lived signed chat media URLs (call on logout).
+  static void clearSignedUrlCache() {
+    _signedUrlCache.clear();
+    _inFlightSignRequests.clear();
+  }
+
+  /// Pre-populates the in-memory signed URL cache (e.g. from chat_media_upload.php).
+  static void cacheSignedUrl(
+    String rawPath,
+    String signedFullUrl, {
+    bool download = false,
+    String? fileName,
+    int? expiresAtEpochSec,
+  }) {
+    final normalizedPath = _normalizeMediaPath(rawPath);
+    if (normalizedPath.isEmpty || signedFullUrl.trim().isEmpty) return;
+    final exp = expiresAtEpochSec ??
+        ((DateTime.now().millisecondsSinceEpoch ~/ 1000) + 3500);
+    _signedUrlCache[_cacheKey(normalizedPath, download, fileName)] =
+        _SignedMediaEntry(url: signedFullUrl.trim(), expiresAtSec: exp);
+  }
+
+  /// Synchronously returns a cached valid signed URL if one is available.
+  static String? getCachedSignedUrl(
+    String? rawUrl, {
+    bool download = false,
+    String? fileName,
+  }) {
+    final cleaned = (rawUrl ?? '').trim();
+    if (cleaned.isEmpty) return null;
+    if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
+      return cleaned;
+    }
+    final normalizedPath = _normalizeMediaPath(cleaned);
+    final key = _cacheKey(normalizedPath, download, fileName);
+    final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final cached = _signedUrlCache[key];
+    if (cached != null && cached.expiresAtSec > nowSec + 60) {
+      return cached.url;
+    }
+    if (cached != null) {
+      _signedUrlCache.remove(key);
+    }
+    // For inline display without custom fileName, also check default cache entry
+    if (!download && (fileName ?? '').trim().isNotEmpty) {
+      final generic = _signedUrlCache[_cacheKey(normalizedPath, false, null)];
+      if (generic != null && generic.expiresAtSec > nowSec + 60) {
+        return generic.url;
+      }
+    }
+    return null;
+  }
+
+  /// Resolves a private chat media path to a short-lived HMAC-signed URL via
+  /// authenticated `GET /api/chat_media_file.php?sign=1&path=...`, caching and
+  /// deduplicating concurrent requests cleanly.
+  static Future<String> resolveSignedMediaUrl(
+    String? rawUrl,
+    String baseUrlApi, {
+    bool download = false,
+    String? fileName,
+    Future<Map<String, dynamic>?> Function(String signEndpointUrl)? fetcher,
+  }) async {
+    final cleaned = (rawUrl ?? '').trim();
+    if (cleaned.isEmpty) return '';
+    if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
+      return cleaned;
+    }
+
+    final cached = getCachedSignedUrl(
+      cleaned,
+      download: download,
+      fileName: fileName,
+    );
+    if (cached != null && cached.isNotEmpty) {
+      return cached;
+    }
+
+    final normalizedApi = _normalizeApiBase(baseUrlApi);
+    final normalizedPath = _normalizeMediaPath(cleaned);
+    final key = _cacheKey(normalizedPath, download, fileName);
+
+    final inFlight = _inFlightSignRequests[key];
+    if (inFlight != null) {
+      return inFlight;
+    }
+
+    final query = <String, String>{
+      'sign': '1',
+      'path': normalizedPath,
+      if (download) 'download': '1',
+      if (fileName != null && fileName.trim().isNotEmpty) 'name': fileName.trim(),
+    };
+    final signUri = Uri.parse('$normalizedApi/chat_media_file.php')
+        .replace(queryParameters: query)
+        .toString();
+
+    final future = () async {
+      try {
+        Map<String, dynamic>? payload;
+        if (fetcher != null) {
+          payload = await fetcher(signUri);
+        } else {
+          final res = await Api()
+              .sendRequest
+              .get(signUri)
+              .timeout(const Duration(seconds: 10));
+          dynamic raw = res.data;
+          if (raw is String) {
+            try {
+              raw = jsonDecode(raw);
+            } catch (_) {}
+          }
+          if (raw is Map) {
+            payload = Map<String, dynamic>.from(raw);
+          }
+        }
+        final signedRel = (payload?['signed_url'] ?? '').toString().trim();
+        if (signedRel.isNotEmpty) {
+          final fullSignedUrl = signedRel.startsWith('http://') ||
+                  signedRel.startsWith('https://')
+              ? signedRel
+              : '$normalizedApi/${signedRel.startsWith('/') ? signedRel.substring(1) : signedRel}';
+          final exp = int.tryParse((payload?['expires_at'] ?? '').toString());
+          cacheSignedUrl(
+            normalizedPath,
+            fullSignedUrl,
+            download: download,
+            fileName: fileName,
+            expiresAtEpochSec: exp,
+          );
+          return fullSignedUrl;
+        }
+      } catch (_) {
+        // Fall through to deterministic endpoint URL if offline or in widget tests.
+      }
+      return resolveMediaUrl(
+        cleaned,
+        baseUrlApi,
+        download: download,
+        fileName: fileName,
+      );
+    }();
+
+    _inFlightSignRequests[key] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightSignRequests.remove(key);
+    }
+  }
+
   /// Resolves a stored chat media URL (relative path or full HTTP URL) to a
   /// CORS-safe endpoint URL on the configured API host.
   static String resolveMediaUrl(
@@ -205,11 +378,8 @@ class ChatMediaHelper {
     if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
       return cleaned;
     }
-    final normalizedApi = baseUrlApi.endsWith('/')
-        ? baseUrlApi.substring(0, baseUrlApi.length - 1)
-        : baseUrlApi;
-    final normalizedPath =
-        cleaned.startsWith('/') ? cleaned.substring(1) : cleaned;
+    final normalizedApi = _normalizeApiBase(baseUrlApi);
+    final normalizedPath = _normalizeMediaPath(cleaned);
     final query = <String, String>{'path': normalizedPath};
     if (download) {
       query['download'] = '1';
@@ -300,6 +470,12 @@ class ChatMediaHelper {
     final seconds = totalSeconds % 60;
     return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
+}
+
+class _SignedMediaEntry {
+  final String url;
+  final int expiresAtSec;
+  const _SignedMediaEntry({required this.url, required this.expiresAtSec});
 }
 
 /// Represents a local in-flight or failed chat media upload shown optimistically

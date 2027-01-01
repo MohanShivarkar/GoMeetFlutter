@@ -74,7 +74,6 @@ class HomePageCubit extends Cubit<HomePageStates> {
 
         Preferences.setDatawithKeyFromLocal(key: "currency", data: response.data["currency"]);
 
-        print(homeData.plandata!.amount!);
         emit(HomeCompleteState(homeData));
         try{
           Provider.of<PremiumProvider>(context,listen: false).selectedPlan = int.parse(homeData.planId.toString());

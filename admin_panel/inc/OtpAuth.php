@@ -54,10 +54,10 @@ function lc_ensure_otp_table($dating)
 
 function lc_otp_client_ip()
 {
-    if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+    if (getenv('LOVECLOUD_TRUST_PROXY') === '1' && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
         $parts = explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR']);
         $candidate = trim($parts[0]);
-        if ($candidate !== '') {
+        if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_IP) !== false) {
             return substr($candidate, 0, 64);
         }
     }

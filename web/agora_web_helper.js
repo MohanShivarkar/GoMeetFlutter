@@ -71,24 +71,38 @@ window.agoraWebBridge = {
     if (!("Notification" in window) || Notification.permission !== "granted") {
       return;
     }
-    try {
-      const options = {
-        body: body || "",
-        icon: icon || "icons/Icon-192.png",
-        badge: "icons/Icon-192.png",
-        tag: "lovecloud-" + Date.now(),
-        renotify: true,
-        vibrate: [200, 100, 200]
-      };
-      const notif = new Notification(title, options);
-      notif.onclick = function() {
-        window.focus();
-        notif.close();
-      };
-      setTimeout(() => { try { notif.close(); } catch(e) {} }, 8000);
-    } catch(e) {
-      console.warn("[AgoraWeb] showWebNotification error:", e);
+    const options = {
+      body: body || "",
+      icon: icon || "icons/Icon-192.png",
+      badge: "icons/Icon-192.png",
+      tag: "lovecloud-" + Date.now(),
+      renotify: true,
+      vibrate: [200, 100, 200]
+    };
+    const showLegacy = () => {
+      try {
+        const notif = new Notification(title, options);
+        notif.onclick = function() {
+          window.focus();
+          notif.close();
+        };
+        setTimeout(() => { try { notif.close(); } catch(e) {} }, 8000);
+      } catch(e) {
+        console.warn("[AgoraWeb] showWebNotification error:", e);
+      }
+    };
+    // Prefer ServiceWorkerRegistration.showNotification() because Android Chrome
+    // throws TypeError: Illegal constructor for `new Notification(...)`.
+    if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistration === "function") {
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        if (reg && typeof reg.showNotification === "function") {
+          return reg.showNotification(title, options);
+        }
+        showLegacy();
+      }).catch(() => showLegacy());
+      return;
     }
+    showLegacy();
   },
 
   playRingtone: function() {
@@ -269,9 +283,10 @@ window.agoraWebBridge = {
       this._remoteMutedAudio = false;
       this.remoteUsers = {};
 
-      // Use h264 on Safari/iOS WebKit for better hardware acceleration, vp8 elsewhere
+      // Use h264 on Safari/iOS WebKit (including Chrome/Firefox on iOS) for better hardware acceleration, vp8 elsewhere
       const ua = (navigator.userAgent || "").toLowerCase();
-      const isSafari = /safari/.test(ua) && !/chrome|crios|android/.test(ua);
+      const isIosWebKit = /(iphone|ipad|ipod)/.test(ua);
+      const isSafari = isIosWebKit || (/safari/.test(ua) && !/chrome|crios|android/.test(ua));
       this.client = AgoraRTC.createClient({
         mode: "rtc",
         codec: isSafari ? "h264" : "vp8"
@@ -666,31 +681,3 @@ window.agoraWebBridge = {
     window._lovecloud_uid = uid;
   }
 };
-
-// Global PWA visibility listener for accurate online/offline status
-document.addEventListener("visibilitychange", function() {
-  const uid = window._lovecloud_uid;
-  if (!uid) return;
-  const isOnline = document.visibilityState === "visible";
-  try {
-    if (window.firebase && window.firebase.firestore) {
-      window.firebase.firestore().collection("datingUser").doc(String(uid)).set({
-        isOnline: isOnline,
-        lastActive: new Date()
-      }, { merge: true });
-    }
-  } catch(e) {}
-});
-
-window.addEventListener("beforeunload", function() {
-  const uid = window._lovecloud_uid;
-  if (!uid) return;
-  try {
-    if (window.firebase && window.firebase.firestore) {
-      window.firebase.firestore().collection("datingUser").doc(String(uid)).set({
-        isOnline: false,
-        lastActive: new Date()
-      }, { merge: true });
-    }
-  } catch(e) {}
-});

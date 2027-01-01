@@ -49,7 +49,7 @@ class OnBordingProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  bool isLast = false;
+  bool isLast = true;
 
   updateIsLast(){
     isLast =! isLast;
@@ -106,7 +106,7 @@ class OnBordingProvider with ChangeNotifier {
     {
       "title": "Your Soulmate Awaits",
       "subtitle": "Infinite possibilities await. Step into LoveCloud and begin your story today.",
-      "image": "assets/Image/onboard_opt3_4.jpg",
+      "image": "assets/Image/auth_option3.jpg",
       "tag1": "It's a Match! 🎉",
       "tag2": "LoveCloud 💖",
     }
@@ -304,11 +304,11 @@ newPassWord(context, mobileNumber, ccode, {String? otpToken}){
             children: [
               Text(AppLocalizations.of(context)?.translate("Password") ?? "Password",style: Theme.of(context).textTheme.bodySmall,),
               const SizedBox(height: 5,),
-              TextFieldPro(controller: pass, hintText: AppLocalizations.of(context)?.translate("Password") ?? "Password",textalingn: TextAlign.start),
+              TextFieldPro(controller: pass, obscureText: true, hintText: AppLocalizations.of(context)?.translate("Password") ?? "Password",textalingn: TextAlign.start),
               const SizedBox(height: 10),
               Text(AppLocalizations.of(context)?.translate("Confirm Password") ?? "Confirm Password",style: Theme.of(context).textTheme.bodySmall,),
               const SizedBox(height: 5,),
-              TextFieldPro(controller: newPass, hintText: AppLocalizations.of(context)?.translate("Confirm") ?? "Confirm",textalingn: TextAlign.start,),
+              TextFieldPro(controller: newPass, obscureText: true, hintText: AppLocalizations.of(context)?.translate("Confirm") ?? "Confirm",textalingn: TextAlign.start,),
               const SizedBox(height: 20,),
                Row(
                 children: [

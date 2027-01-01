@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dating/core/config.dart';
 import 'package:dating/core/web_call_helper.dart';
+import 'package:dating/presentation/firebase/call_signal_helper.dart';
 import 'package:dating/presentation/firebase/chat_service.dart' show ChatServices;
 import 'package:dating/presentation/firebase/vc_provider.dart';
 import 'package:dating/presentation/firebase/videocall_screen.dart';
@@ -29,10 +30,12 @@ class _PickUpCallState extends State<PickUpCall> {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _signalSub;
   bool _isClosing = false;
   bool _hasSeenActiveSignal = false;
+  bool _acceptedCall = false;
 
   @override
   void initState() {
     super.initState();
+    CallSignalHelper.isInActiveCall = true;
     WebCallHelper.playRingtone();
     final callerName = (widget.userData["senderName"] ?? widget.userData["name"] ?? "User").toString();
     final rawCallerPic = (widget.userData["propic"] ?? widget.userData["pro_pic"] ?? "").toString();
@@ -111,6 +114,8 @@ class _PickUpCallState extends State<PickUpCall> {
   void _acceptCall() {
     if (_isClosing) return;
     _isClosing = true;
+    _acceptedCall = true;
+    CallSignalHelper.isInActiveCall = true;
     _signalSub?.cancel();
     WebCallHelper.stopRingtone();
     vcProvider.updateIschatPage(false);
@@ -118,7 +123,10 @@ class _PickUpCallState extends State<PickUpCall> {
     if (mounted && Navigator.canPop(context)) {
       Navigator.pop(context);
     }
-    if (channelId.isEmpty) return;
+    if (channelId.isEmpty) {
+      CallSignalHelper.isInActiveCall = false;
+      return;
+    }
 
     if (widget.isAudio) {
       unawaited(isAudio(channelId, true).catchError((_) {}));
@@ -149,6 +157,9 @@ class _PickUpCallState extends State<PickUpCall> {
     _signalSub?.cancel();
     WebCallHelper.stopRingtone();
     vcProvider.ischatPage = false;
+    if (!_acceptedCall) {
+      CallSignalHelper.isInActiveCall = false;
+    }
     super.dispose();
   }
 

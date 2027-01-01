@@ -1,10 +1,30 @@
--- 005_razorpay_orders.sql
+-- 005_razorpay_orders.sql (MySQL 8.0 compatible & idempotent)
 -- Adds server-side Razorpay secret columns on tbl_setting and creates
 -- tbl_razorpay_orders for idempotent order tracking across Plans, Wallet, and Coins.
 
-ALTER TABLE `tbl_setting`
-  ADD COLUMN IF NOT EXISTS `razorpay_key_secret` VARCHAR(128) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `razorpay_webhook_secret` VARCHAR(128) DEFAULT NULL;
+SET @db = DATABASE();
+
+SET @col_exists = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = @db AND TABLE_NAME = 'tbl_setting' AND COLUMN_NAME = 'razorpay_key_secret'
+);
+SET @sql = IF(@col_exists = 0,
+  'ALTER TABLE `tbl_setting` ADD COLUMN `razorpay_key_secret` VARCHAR(128) DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_exists = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = @db AND TABLE_NAME = 'tbl_setting' AND COLUMN_NAME = 'razorpay_webhook_secret'
+);
+SET @sql = IF(@col_exists = 0,
+  'ALTER TABLE `tbl_setting` ADD COLUMN `razorpay_webhook_secret` VARCHAR(128) DEFAULT NULL',
+  'SELECT 1');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `tbl_razorpay_orders` (
   `id` INT NOT NULL AUTO_INCREMENT,

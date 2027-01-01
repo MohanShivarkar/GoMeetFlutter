@@ -52,6 +52,7 @@ class _VideoCallState extends State<VideoCall> {
   @override
   void initState() {
     super.initState();
+    CallSignalHelper.isInActiveCall = true;
     WebCallHelper.stopRingtone();
     vcProvider = Provider.of<VcProvider>(context, listen: false);
     final effectiveKey = CallSignalHelper.resolveAgoraAppId(agoraVcKey);
@@ -181,6 +182,7 @@ class _VideoCallState extends State<VideoCall> {
     _callTimeoutTimer?.cancel();
     _signalSubscription?.cancel();
     WebCallHelper.stopRingtone();
+    CallSignalHelper.isInActiveCall = false;
     _notifyEndedSignal();
     unawaited(vcProvider.disposee());
     super.dispose();

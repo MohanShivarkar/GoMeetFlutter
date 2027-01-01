@@ -13,9 +13,13 @@ class WebPushBridge {
       final sw = html.window.navigator.serviceWorker;
       if (sw == null) return;
       try {
-        await sw.register('/firebase-messaging-sw.js');
+        await sw.register('/app/firebase-messaging-sw.js');
       } catch (_) {
-        // Registration may fail on non-HTTPS non-localhost origins; ignore gracefully.
+        try {
+          await sw.register('/firebase-messaging-sw.js');
+        } catch (_) {
+          // Registration may fail on non-HTTPS non-localhost origins; ignore gracefully.
+        }
       }
       if (_listenerAttached) return;
       _listenerAttached = true;

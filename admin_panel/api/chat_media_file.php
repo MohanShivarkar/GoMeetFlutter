@@ -1,20 +1,24 @@
 <?php
 /**
- * CORS-safe & Authorization-aware Chat Media Reader/Downloader for images,
- * voice notes, and documents stored under admin_panel/images/chat_media/{roomId}/.
+ * Authorization-Enforced Private Chat Media Reader, Downloader & URL Signer
+ * for images, voice notes, and documents stored under admin_panel/images/chat_media/{roomId}/.
  *
- * Authorization checks:
- * 1. If a Bearer token is provided, verifies the authenticated user is a member
- *    of `{uidA}_{uidB}` (cross-room access returns 403 MEDIA_ACCESS_DENIED).
- * 2. If signed URL params (`u`, `exp`, `sig`) are provided, verifies HMAC-SHA256
- *    signature, expiry, and room membership.
- * 3. When `LOVECLOUD_REQUIRE_MEDIA_AUTH=1` is set, rejects unsigned/unauthenticated
- *    requests with 401 AUTH_REQUIRED.
+ * Security invariants (Fail-Closed):
+ * 1. EVERY request MUST authenticate via EITHER:
+ *    - A valid Bearer session token belonging to room participant `{uidA}` or `{uidB}`, OR
+ *    - Valid HMAC-SHA256 signed URL params (`u`, `exp`, `sig`) bound to `{path, uid, exp}`
+ *      where `u` is a participant of `{uidA}_{uidB}` and `exp >= time()`.
+ * 2. Unauthenticated requests ALWAYS return HTTP 401 AUTH_REQUIRED.
+ * 3. Cross-room or tampered/expired signatures ALWAYS return HTTP 403 MEDIA_ACCESS_DENIED.
+ * 4. Passing `?sign=1&path=...` with a valid Bearer token returns a short-lived signed URL
+ *    for browser <img>/<audio>/<a download> tags that cannot attach Authorization headers.
  */
 require_once __DIR__ . '/_cors.php';
+require_once dirname(__DIR__) . '/inc/ChatMedia.php';
 
 $rawPath = isset($_GET['path']) ? trim((string)$_GET['path']) : '';
 $download = isset($_GET['download']) && ($_GET['download'] === '1' || $_GET['download'] === 'true');
+$signOnly = isset($_GET['sign']) && ($_GET['sign'] === '1' || $_GET['sign'] === 'true');
 $requestedName = isset($_GET['name']) ? trim((string)$_GET['name']) : '';
 
 if ($rawPath === '' || strpos($rawPath, '..') !== false) {
@@ -34,38 +38,31 @@ if (!preg_match('#^images/chat_media/([0-9]+)_([0-9]+)/[A-Za-z0-9._-]+$#', $norm
 
 $roomUserA = (int)$matches[1];
 $roomUserB = (int)$matches[2];
-$requireStrictAuth = (getenv('LOVECLOUD_REQUIRE_MEDIA_AUTH') === '1');
 
-// Check signed URL or Bearer authorization
 $sig = isset($_GET['sig']) ? trim((string)$_GET['sig']) : '';
 $exp = isset($_GET['exp']) && is_numeric($_GET['exp']) ? (int)$_GET['exp'] : 0;
 $signedUid = isset($_GET['u']) && is_numeric($_GET['u']) ? (int)$_GET['u'] : 0;
 $hasBearerHeader = !empty($_SERVER['HTTP_AUTHORIZATION']) || !empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION']) || !empty($_SERVER['HTTP_X_AUTH_TOKEN']);
 
 $authorized = false;
-if ($sig !== '' || $exp > 0 || $signedUid > 0) {
-    $mediaSecret = trim((string)(getenv('LOVECLOUD_MEDIA_SIGNING_SECRET') ?: ''));
-    if ($mediaSecret === '') {
-        $saFile = dirname(__DIR__) . '/inc/firebase_service_account.json';
-        if (is_file($saFile)) {
-            $mediaSecret = hash('sha256', (string)@file_get_contents($saFile));
-        }
-    }
-    if ($mediaSecret === '' || $exp < time() || ($signedUid !== $roomUserA && $signedUid !== $roomUserB)) {
+$verifiedUid = 0;
+
+if (!$signOnly && ($sig !== '' || $exp > 0 || $signedUid > 0)) {
+    if ($signedUid !== $roomUserA && $signedUid !== $roomUserB) {
         http_response_code(403);
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(array('ResponseCode' => '403', 'Result' => 'false', 'code' => 'MEDIA_ACCESS_DENIED', 'ResponseMsg' => 'Media link expired or unauthorized.'));
+        echo json_encode(array('ResponseCode' => '403', 'Result' => 'false', 'code' => 'MEDIA_ACCESS_DENIED', 'ResponseMsg' => 'Media link unauthorized for this conversation.'));
         exit;
     }
-    $expectedSig = hash_hmac('sha256', $normalized . '|' . $signedUid . '|' . $exp, $mediaSecret);
-    if (!hash_equals($expectedSig, $sig)) {
+    if (!lc_chat_verify_media_signature($normalized, $signedUid, $exp, $sig)) {
         http_response_code(403);
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(array('ResponseCode' => '403', 'Result' => 'false', 'code' => 'MEDIA_ACCESS_DENIED', 'ResponseMsg' => 'Invalid media signature.'));
+        echo json_encode(array('ResponseCode' => '403', 'Result' => 'false', 'code' => 'MEDIA_ACCESS_DENIED', 'ResponseMsg' => 'Media link expired or signature invalid.'));
         exit;
     }
     $authorized = true;
-} elseif ($hasBearerHeader || $requireStrictAuth) {
+    $verifiedUid = $signedUid;
+} elseif ($hasBearerHeader) {
     require dirname(__DIR__) . '/inc/Connection.php';
     require_once dirname(__DIR__) . '/inc/SessionAuth.php';
     $rawToken = lc_extract_bearer_token();
@@ -84,15 +81,54 @@ if ($sig !== '' || $exp > 0 || $signedUid > 0) {
         exit;
     }
     $authorized = true;
+    $verifiedUid = $callerUid;
+}
+
+if (!$authorized) {
+    http_response_code(401);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(array('ResponseCode' => '401', 'Result' => 'false', 'code' => 'AUTH_REQUIRED', 'ResponseMsg' => 'Authentication required to access private chat media.'));
+    exit;
 }
 
 $baseDir = realpath(dirname(__DIR__) . DIRECTORY_SEPARATOR . 'images' . DIRECTORY_SEPARATOR . 'chat_media');
 $fullPath = realpath(dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $normalized));
 
-if ($baseDir === false || $fullPath === false || strpos($fullPath, $baseDir) !== 0 || !is_file($fullPath)) {
+if (
+    $baseDir === false ||
+    $fullPath === false ||
+    strpos($fullPath, $baseDir . DIRECTORY_SEPARATOR) !== 0 ||
+    !is_file($fullPath)
+) {
     http_response_code(404);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(array('ResponseCode' => '404', 'Result' => 'false', 'ResponseMsg' => 'Media file not found.'));
+    exit;
+}
+
+if ($signOnly) {
+    try {
+        $params = lc_chat_sign_media_params($normalized, $verifiedUid);
+        if ($download) {
+            $params['download'] = '1';
+        }
+        if ($requestedName !== '') {
+            $params['name'] = $requestedName;
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: private, no-store');
+        echo json_encode(array(
+            'ResponseCode' => '200',
+            'Result' => 'true',
+            'ResponseMsg' => 'Media URL signed.',
+            'signed_url' => 'chat_media_file.php?' . http_build_query($params),
+            'expires_at' => (int)$params['exp'],
+        ));
+    } catch (Throwable $e) {
+        http_response_code(503);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(array('ResponseCode' => '503', 'Result' => 'false', 'ResponseMsg' => 'Media signing is unavailable.'));
+    }
     exit;
 }
 

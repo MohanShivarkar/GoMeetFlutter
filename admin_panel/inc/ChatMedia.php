@@ -230,3 +230,63 @@ function lc_save_chat_media($roomId, $bytes, $ext)
     }
     return $relDir . '/' . $filename;
 }
+
+const LC_CHAT_MEDIA_SIGNED_TTL_SECONDS = 3600; // 1 hour
+
+/**
+ * Returns the HMAC secret used to sign private chat media download URLs.
+ * Requires LOVECLOUD_MEDIA_SIGNING_SECRET (or LOVECLOUD_MFA_KEY) in production;
+ * fails closed (empty string) in production if neither secret is configured.
+ */
+function lc_chat_media_signing_secret()
+{
+    $secret = trim((string)(getenv('LOVECLOUD_MEDIA_SIGNING_SECRET') ?: ''));
+    if ($secret !== '') {
+        return hash('sha256', 'lc_media_v1|' . $secret);
+    }
+    $mfaKey = trim((string)(getenv('LOVECLOUD_MFA_KEY') ?: ''));
+    if ($mfaKey !== '') {
+        return hash('sha256', 'lc_media_mfa_v1|' . $mfaKey);
+    }
+    $env = strtolower(trim((string)(getenv('LOVECLOUD_ENV') ?: '')));
+    if ($env === 'production') {
+        return '';
+    }
+    // Non-production local dev fallback only
+    return hash('sha256', 'lc_media_local_dev|' . __DIR__);
+}
+
+/**
+ * Generates short-lived HMAC-SHA256 query parameters for private chat media access.
+ */
+function lc_chat_sign_media_params($normalizedPath, $uid, $ttlSeconds = LC_CHAT_MEDIA_SIGNED_TTL_SECONDS)
+{
+    $secret = lc_chat_media_signing_secret();
+    $uidInt = (int)$uid;
+    if ($secret === '' || $uidInt <= 0) {
+        throw new RuntimeException('Media signing secret is not configured.');
+    }
+    $exp = time() + max(60, min(86400, (int)$ttlSeconds));
+    $sig = hash_hmac('sha256', $normalizedPath . '|' . $uidInt . '|' . $exp, $secret);
+    return array(
+        'path' => $normalizedPath,
+        'u' => (string)$uidInt,
+        'exp' => (string)$exp,
+        'sig' => $sig,
+    );
+}
+
+/**
+ * Verifies HMAC-SHA256 signed URL parameters for private chat media.
+ */
+function lc_chat_verify_media_signature($normalizedPath, $signedUid, $exp, $sig)
+{
+    $secret = lc_chat_media_signing_secret();
+    $uidInt = (int)$signedUid;
+    $expInt = (int)$exp;
+    if ($secret === '' || $uidInt <= 0 || $expInt < time() || !is_string($sig) || $sig === '') {
+        return false;
+    }
+    $expected = hash_hmac('sha256', $normalizedPath . '|' . $uidInt . '|' . $expInt, $secret);
+    return hash_equals($expected, $sig);
+}

@@ -170,23 +170,48 @@ function lc_save_report($dating, $uid, $profileId, $comment, $alsoBlock = false)
 }
 
 /**
- * Verifies an account's stored password (supports both password_hash digests
- * and legacy plaintext values via constant-time hash_equals).
+ * Verifies an account's stored password (delegates to UserAuth.php when available,
+ * rejecting malformed/unsupported hash formats and supporting PASSWORD_DEFAULT hashes
+ * plus legacy plaintext values via constant-time hash_equals).
  */
 function lc_safety_verify_password($stored, $candidate)
 {
-    if (!is_string($stored) || !is_string($candidate) || $stored === '' || $candidate === '') {
+    if (function_exists('lc_verify_user_password')) {
+        return lc_verify_user_password($stored, $candidate);
+    }
+    if (!is_string($stored) || !is_string($candidate) || trim($stored) === '' || $candidate === '') {
         return false;
     }
+    if (strpos($stored, "\0") !== false || strpos($candidate, "\0") !== false) {
+        return false;
+    }
+    $isValidBcrypt = (preg_match('/^\$2[ayb]\$(0[4-9]|[12]\d|3[01])\$[A-Za-z0-9.\/]{53}$/', $stored) === 1);
+    $isValidArgon2 = (preg_match('/^\$argon2(i|id)\$v=\d+\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+\/]+\$[A-Za-z0-9+\/]+$/', $stored) === 1);
+    $isHashPrefix = (preg_match('/^\$(?:2[axyb]?|argon2(?:i|id|d)?|1|5|6|P|H|apr1|md5|sha\d*|pbkdf2|scrypt)\$/i', $stored) === 1);
+    if ($isHashPrefix && !$isValidBcrypt && !$isValidArgon2) {
+        return false;
+    }
+
+    $candidates = array($candidate);
     $clean = strip_tags($candidate);
-    if ($clean === '') {
+    if ($clean !== '' && $clean !== $candidate) {
+        $candidates[] = $clean;
+    }
+
+    if ($isValidBcrypt || $isValidArgon2) {
+        foreach ($candidates as $attempt) {
+            if (password_verify($attempt, $stored)) {
+                return true;
+            }
+        }
         return false;
     }
-    $info = password_get_info($stored);
-    if (!empty($info['algo'])) {
-        return password_verify($clean, $stored);
+    foreach ($candidates as $attempt) {
+        if (hash_equals($stored, $attempt)) {
+            return true;
+        }
     }
-    return hash_equals($stored, $clean);
+    return false;
 }
 
 /**
@@ -244,7 +269,7 @@ function lc_delete_account($dating, $uid, $password = '', $confirmPhrase = '', $
         }
         $stored = trim((string)($user['password'] ?? ''));
         if ($stored !== '') {
-            $candidate = is_string($password) ? strip_tags($password) : '';
+            $candidate = is_string($password) ? $password : '';
             if ($candidate === '') {
                 throw new DomainException('Please enter your password to delete your account.', 422);
             }

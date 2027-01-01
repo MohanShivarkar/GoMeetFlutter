@@ -465,7 +465,7 @@ class _EditProfileState extends State<EditProfile> {
                                   data: SliderThemeData(overlayShape:
                                   SliderComponentShape.noOverlay),
                                   child: Slider(
-                                    value: editProvider.radius,
+                                    value: editProvider.radius.clamp(10.0, 500.0),
                                     max: 500,
                                     min: 10,
                                     activeColor: AppColors.appColor,

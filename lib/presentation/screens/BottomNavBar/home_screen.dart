@@ -72,19 +72,30 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   }
 
-  initForHome(){
-    BlocProvider.of<OnbordingCubit>(context).religionApi().then((value) {
-      editProfileProvider.valuInReligion(value.religionlist!);
-      BlocProvider.of<OnbordingCubit>(context).relationGoalListApi().then((value) {
-        editProfileProvider.valuInrelationShip(value.goallist!);
-        BlocProvider.of<OnbordingCubit>(context).languagelistApi().then((value)  {
-          editProfileProvider.valuInLanguage(value.languagelist!); 
-          BlocProvider.of<OnbordingCubit>(context).getInterestApi().then((value) {
-            editProfileProvider.valuInIntrest(value.interestlist!);
-          });
-        });
-      });
-    });
+  initForHome() {
+    final cubit = BlocProvider.of<OnbordingCubit>(context);
+    Future.wait([
+      cubit.religionApi().then((value) {
+        if (value.religionlist != null) {
+          editProfileProvider.valuInReligion(value.religionlist!);
+        }
+      }).catchError((_) {}),
+      cubit.relationGoalListApi().then((value) {
+        if (value.goallist != null) {
+          editProfileProvider.valuInrelationShip(value.goallist!);
+        }
+      }).catchError((_) {}),
+      cubit.languagelistApi().then((value) {
+        if (value.languagelist != null) {
+          editProfileProvider.valuInLanguage(value.languagelist!);
+        }
+      }).catchError((_) {}),
+      cubit.getInterestApi().then((value) {
+        if (value.interestlist != null) {
+          editProfileProvider.valuInIntrest(value.interestlist!);
+        }
+      }).catchError((_) {}),
+    ]);
   }
 
   String emapty = '';
@@ -463,8 +474,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                      const SizedBox(height: 12,),
                      MainButton(
                        title: AppLocalizations.of(context)?.translate("Refresh") ?? "Refresh",
-                       bgColor: AppColors.borderColor,
-                       titleColor: AppColors.black,
+                       bgColor: Theme.of(context).cardColor,
+                       titleColor: Theme.of(context).colorScheme.onSurface,
                        onTap: () {
                        BlocProvider.of<HomePageCubit>(context).initforHome(context);
                      },
@@ -823,7 +834,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                             color: Theme.of(context).cardColor,
                                                             image: imageUrl != null
                                                                 ? DecorationImage(
-                                                                    image: NetworkImage(imageUrl),
+                                                                    image: ResizeImage(
+                                                                      NetworkImage(imageUrl),
+                                                                      width: 960,
+                                                                    ),
                                                                     fit: BoxFit.cover,
                                                                     onError: (_, __) {},
                                                                   )
@@ -1116,14 +1130,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                               Fluttertoast.showToast(msg: AppLocalizations.of(context)?.translate("Please select gift") ?? "Please select gift");
                                                             }else{
                                                               homeProvider.giftbuyApi(context: context,coin: sum.toString(),receiver_id: "${state.homeData.profilelist![homeProvider.currentIndex].profileId}", gift_img: imagelist.join(",")).then((value) {
+                                                                if (!context.mounted) return;
                                                                 Navigator.pop(context);
-                                                                print("+++++++uper:--------- ${value['coin']}");
-                                                                // sum == 0 ? state.homeData.coin :
-                                                                sum == 0 ?
-                                                                state.homeData.coin = state.homeData.coin
-                                                                    :
-                                                                state.homeData.coin = value['coin'];
-                                                                print("+++++++down:--------- ${value['coin']}");
+                                                                if (value is! Map || value['Result'] != 'true') {
+                                                                  return;
+                                                                }
+                                                                if (sum != 0 && value['coin'] != null) {
+                                                                  state.homeData.coin = value['coin'].toString();
+                                                                }
 
                                                                 showModalBottomSheet(
                                                                   context: context,

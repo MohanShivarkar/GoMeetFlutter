@@ -18,6 +18,18 @@ $challengeId = trim((string)($data['challenge_id'] ?? ''));
 $code = trim((string)($data['code'] ?? ''));
 $recoveryCode = trim((string)($data['recovery_code'] ?? ''));
 
+// Compatibility guard: if a cached client sends a non-6-digit recovery code in `code`,
+// route it cleanly to `recovery_code`.
+if ($code !== '' && $recoveryCode === '') {
+    $strippedCode = preg_replace('/\s+/', '', $code);
+    if (!preg_match('/^\d{6}$/', (string)$strippedCode)) {
+        $recoveryCode = $code;
+        $code = '';
+    } else {
+        $code = (string)$strippedCode;
+    }
+}
+
 if ($challengeId === '' || ($code === '' && $recoveryCode === '')) {
     lc_json_response(400, false, 'challenge_id and either a 6-digit code or recovery_code are required.');
 }

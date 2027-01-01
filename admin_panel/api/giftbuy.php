@@ -12,11 +12,10 @@ header('Content-Type: application/json; charset=utf-8');
 $data = lc_request_json();
 $senderId = (int)lc_require_authenticated_uid($dating, $data['sender_id'] ?? null);
 $receiverId = isset($data['receiver_id']) && is_numeric($data['receiver_id']) ? (int)$data['receiver_id'] : 0;
-$requestedCoin = isset($data['coin']) && is_numeric($data['coin']) ? (int)$data['coin'] : -1;
 $rawGiftImg = trim((string)($data['gift_img'] ?? ''));
 
-if ($receiverId <= 0 || $rawGiftImg === '' || $requestedCoin < 0) {
-    lc_json_response(400, false, 'Valid receiver_id, gift_img, and non-negative coin amount are required.');
+if ($receiverId <= 0 || $rawGiftImg === '') {
+    lc_json_response(400, false, 'Valid receiver_id and gift_img are required.');
 }
 
 if ($receiverId === $senderId) {
@@ -32,9 +31,9 @@ if (empty($giftImages) || count($giftImages) > 20) {
     lc_json_response(422, false, 'Please select between 1 and 20 gifts.');
 }
 
-// Compute authoritative coin total from tbl_gift when all selected gift images match catalog
+// Compute authoritative coin total strictly from active tbl_gift catalog entries.
+// Reject unknown or inactive items — never trust client-supplied coin prices.
 $computedCoin = 0;
-$catalogMatchedAll = true;
 foreach ($giftImages as $img) {
     $giftRow = lc_row(
         $dating,
@@ -42,16 +41,14 @@ foreach ($giftImages as $img) {
         's',
         array($img)
     );
-    if ($giftRow !== null) {
-        $computedCoin += max(0, (int)$giftRow['price']);
-    } else {
-        $catalogMatchedAll = false;
+    if ($giftRow === null) {
+        lc_json_response(422, false, 'One or more selected gifts are invalid or no longer available.', array(
+            'code' => 'INVALID_GIFT',
+        ));
     }
+    $computedCoin += max(0, (int)$giftRow['price']);
 }
-$coin = $catalogMatchedAll ? $computedCoin : $requestedCoin;
-if ($coin < 0) {
-    lc_json_response(422, false, 'Invalid gift coin amount.');
-}
+$coin = $computedCoin;
 
 $today = gmdate('Y-m-d');
 $firstLockId = min($senderId, $receiverId);

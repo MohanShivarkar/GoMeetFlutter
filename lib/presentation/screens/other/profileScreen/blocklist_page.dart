@@ -103,7 +103,7 @@ class _Block_ListState extends State<Block_List> {
                                         children: [
                                           Expanded(
                                             child: OutlinedButton(
-                                              style: ButtonStyle(side: MaterialStatePropertyAll(BorderSide(color: AppColors.appColor)),elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),backgroundColor: const MaterialStatePropertyAll(Colors.white)),
+                                              style: ButtonStyle(side: MaterialStatePropertyAll(BorderSide(color: AppColors.appColor)),elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),backgroundColor: MaterialStatePropertyAll(Theme.of(sheetContext).cardColor)),
                                               onPressed: () {
                                                 Navigator.pop(sheetContext);
                                               },

@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/svg.dart';
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
 import 'package:lottie/lottie.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -224,8 +225,9 @@ class _Refer_And_EarnState extends State<Refer_And_Earn> {
                           InkWell(
                             onTap: () {
                               Clipboard.setData(
-                                new ClipboardData(text: byCoinProvider.referAndEarnApiModel.code),
+                                ClipboardData(text: byCoinProvider.referAndEarnApiModel.code),
                               );
+                              Fluttertoast.showToast(msg: "Referral code copied!");
                             },
                             child: Image(image: const AssetImage('assets/icons/copyicon.png'),height: 25,width: 25,color: AppColors.appColor,),
                           ),
@@ -255,7 +257,7 @@ class _Refer_And_EarnState extends State<Refer_And_Earn> {
                           final String text =
                               'Hey! 👋 Join me on LoveCloud Dating App! '
                               'Find real connections, chat, and meet verified profiles near you. '
-                              'Use my referral code: ${byCoinProvider.referAndEarnApiModel.signupcredit ?? ""}';
+                              'Use my referral code: ${byCoinProvider.referAndEarnApiModel.code}';
 
                           final String linkUrl = 'https://lovecloud24.com/app/';
 

@@ -11,6 +11,14 @@ class CallSignalHelper {
   static const int incomingCallMaxAgeSeconds = 45;
   static const int outgoingRingTimeoutSeconds = 45;
 
+  /// Process-wide active call guard shared by BottomBar, CallDeepLinkScreen,
+  /// PickUpCall, VideoCall, and PickUpAudioCall to prevent duplicate ringing.
+  static bool isInActiveCall = false;
+
+  static void resetCallState() {
+    isInActiveCall = false;
+  }
+
   /// Deterministic Agora channel ID for two distinct user IDs.
   static String channelIdFor(String uidA, String uidB) =>
       ChatServices.conversationIdFor(uidA, uidB);

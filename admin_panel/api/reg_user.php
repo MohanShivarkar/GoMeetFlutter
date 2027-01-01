@@ -13,7 +13,7 @@ try {
     $email = isset($_POST['email']) ? trim(strip_tags((string)$_POST['email'])) : '';
     $mobile = isset($_POST['mobile']) ? trim(strip_tags((string)$_POST['mobile'])) : '';
     $ccode = lc_normalize_ccode(isset($_POST['ccode']) ? (string)$_POST['ccode'] : '');
-    $password = isset($_POST['password']) ? strip_tags((string)$_POST['password']) : '';
+    $password = isset($_POST['password']) ? (string)$_POST['password'] : '';
 
     if ($fname === '') {
         lc_json_response(422, false, 'Empty Name!');
@@ -24,8 +24,9 @@ try {
     if ($mobile === '' || !preg_match('/^[0-9]{6,15}$/', $mobile)) {
         lc_json_response(422, false, 'Please enter a valid mobile number.');
     }
-    if ($password === '' || strlen($password) < LC_MIN_PASSWORD_LEN) {
-        lc_json_response(422, false, 'Password must be at least 6 characters.');
+    $passwordErr = lc_validate_new_password($password);
+    if ($passwordErr !== null) {
+        lc_json_response(422, false, $passwordErr);
     }
     if ($ccode === '') {
         lc_json_response(422, false, 'Empty Ccode!');
@@ -133,6 +134,8 @@ try {
         : 0.0;
     $currency = ($settings && !empty($settings['currency'])) ? (string)$settings['currency'] : '$';
 
+    $passwordHash = lc_hash_user_password($password);
+
     if (!$dating->begin_transaction()) {
         throw new RuntimeException('Unable to begin user registration.');
     }
@@ -143,15 +146,15 @@ try {
         'INSERT INTO tbl_user (
             name, email, mobile, rdate, password, ccode, refercode, wallet, code,
             gender, lats, longs, birth_date, search_preference, radius_search,
-            relation_goal, interest, language, religion, other_pic, profile_pic, identity_picture, profile_bio
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        'ssssssidissssssississss',
+            relation_goal, interest, language, religion, other_pic, profile_pic, identity_picture, is_verify, profile_bio
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'ssssssidissssssississsis',
         array(
             $fname,
             $email,
             $mobile,
             $timestamp,
-            $password,
+            $passwordHash,
             $ccode,
             $refercodeInt,
             $signupCredit,
@@ -169,6 +172,7 @@ try {
             $multifile,
             $profilePic,
             $selfieRelPath,
+            1,
             $profileBio,
         )
     );

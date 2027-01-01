@@ -219,10 +219,11 @@ class _DetailScreenState extends State<DetailScreen> {
                           children: [
                             InkWell(
                               onTap: () {
+                                final detailImages = detailProvider.detailModel.profileinfo?.profileImages ?? const <String>[];
                                 Navigator.push(context, MaterialPageRoute(builder: (context) => ChattingPage(
-                                  proPic: detailProvider.detailModel.profileinfo!.profileImages!.first,
-                                  resiverUserId: detailProvider.detailModel.profileinfo!.profileId.toString(),
-                                  resiverUseremail: detailProvider.detailModel.profileinfo!.profileName.toString(),
+                                  proPic: detailImages.isNotEmpty ? detailImages.first : '',
+                                  resiverUserId: (detailProvider.detailModel.profileinfo?.profileId ?? '').toString(),
+                                  resiverUseremail: (detailProvider.detailModel.profileinfo?.profileName ?? 'User').toString(),
                                 )));
                               },
                               child: Container(height: 55,width: 55,decoration: const BoxDecoration(
@@ -308,12 +309,14 @@ class _DetailScreenState extends State<DetailScreen> {
                                                 Fluttertoast.showToast(msg: AppLocalizations.of(context)?.translate("Please select gift") ?? "Please select gift");
                                               }else{
                                                 homeProvider.giftbuyApi(context: context,coin: sum.toString(), receiver_id: "${detailProvider.detailModel.profileinfo!.profileId}", gift_img: imagelist.join(",")).then((value) {
-                                                  print("hello");
+                                                  if (!context.mounted) return;
                                                   Navigator.pop(context);
-                                                  sum == 0 ?
-                                                  state.homeData.coin = state.homeData.coin
-                                                      :
-                                                  state.homeData.coin = value['coin'];
+                                                  if (value is! Map || value['Result'] != 'true') {
+                                                    return;
+                                                  }
+                                                  if (sum != 0 && value['coin'] != null) {
+                                                    state.homeData.coin = value['coin'].toString();
+                                                  }
                                                   showModalBottomSheet(
                                                     context: context,
                                                     constraints: const BoxConstraints(maxHeight: 250),
@@ -523,6 +526,35 @@ class _DetailScreenState extends State<DetailScreen> {
         ),
         body: detailProvider.isLoading
             ? Center(child: CircularProgressIndicator(color: AppColors.appColor))
+            : (detailProvider.errorMessage != null)
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.error_outline, size: 48, color: AppColors.appColor),
+                      const SizedBox(height: 12),
+                      Text(
+                        detailProvider.errorMessage!,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.appColor,
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: () {
+                          Navigator.pop(context);
+                        },
+                        child: const Text("Go Back"),
+                      ),
+                    ],
+                  ),
+                ),
+              )
             : CustomScrollView(
                 slivers: [
                   SliverAppBar(
@@ -1010,7 +1042,7 @@ class _DetailScreenState extends State<DetailScreen> {
                       preferredSize: const Size.fromHeight(50),
                       child: Column(
                         children: [
-                          detailProvider.detailModel.profileinfo!.profileImages!.length > 1 ? SizedBox(
+                          (detailProvider.detailModel.profileinfo?.profileImages?.length ?? 0) > 1 ? SizedBox(
                             height: 25,
                             width: MediaQuery.of(context).size.width,
                             child: Row(
@@ -1044,31 +1076,54 @@ class _DetailScreenState extends State<DetailScreen> {
                       ),
                     ),
                   flexibleSpace: FlexibleSpaceBar(
-                      background: CarouselSlider.builder(
-                          itemCount: detailProvider
-                              .detailModel.profileinfo!.profileImages!.length,
-                          itemBuilder: (BuildContext context, int itemIndex,
-                              int pageViewIndex) {
+                      background: Builder(
+                        builder: (context) {
+                          final imgs = (detailProvider.detailModel.profileinfo?.profileImages ?? const <String>[])
+                              .where((e) => e.trim().isNotEmpty)
+                              .toList();
+                          if (imgs.isEmpty) {
                             return Container(
                               height: MediaQuery.of(context).size.height / 2,
                               width: MediaQuery.of(context).size.width,
-                              decoration: BoxDecoration(
-                                image: DecorationImage(
-                                    image: NetworkImage("${Config.baseUrl}${detailProvider.detailModel.profileinfo!.profileImages![itemIndex]}"),
-                                    fit: BoxFit.cover
+                              color: Theme.of(context).cardColor,
+                              child: Center(
+                                child: Icon(
+                                  Icons.person_outline,
+                                  size: 72,
+                                  color: Theme.of(context).indicatorColor.withOpacity(0.5),
                                 ),
                               ),
                             );
-                          },
-                          options: CarouselOptions(
+                          }
+                          return CarouselSlider.builder(
+                            itemCount: imgs.length,
+                            itemBuilder: (BuildContext context, int itemIndex, int pageViewIndex) {
+                              return Container(
+                                height: MediaQuery.of(context).size.height / 2,
+                                width: MediaQuery.of(context).size.width,
+                                decoration: BoxDecoration(
+                                  image: DecorationImage(
+                                    image: ResizeImage(
+                                      NetworkImage("${Config.baseUrl}${imgs[itemIndex]}"),
+                                      width: 960,
+                                    ),
+                                    fit: BoxFit.cover,
+                                    onError: (_, __) {},
+                                  ),
+                                ),
+                              );
+                            },
+                            options: CarouselOptions(
                               viewportFraction: 1,
                               height: MediaQuery.of(context).size.height / 2,
-                              autoPlay:detailProvider.detailModel.profileinfo!.profileImages!.length > 1 ? true : false,
-                              enableInfiniteScroll:detailProvider.detailModel.profileinfo!.profileImages!.length > 1 ? true : false,
+                              autoPlay: imgs.length > 1,
+                              enableInfiniteScroll: imgs.length > 1,
                               onPageChanged: (i, r) {
                                 detailProvider.updateSlider(i);
-                              }
-                             )
+                              },
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -1080,20 +1135,25 @@ class _DetailScreenState extends State<DetailScreen> {
                         children: [
                           Row(
                             children: [
-                              Text(
-                                "${detailProvider.detailModel.profileinfo!.profileName} (${detailProvider.detailModel.profileinfo!.profileAge})",
-                                style: Theme.of(context).textTheme.headlineSmall,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              Flexible(
+                                child: Text(
+                                  "${detailProvider.detailModel.profileinfo!.profileName} (${detailProvider.detailModel.profileinfo!.profileAge})",
+                                  style: Theme.of(context).textTheme.headlineSmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                              const SizedBox(width: 10,),
-                              detailProvider.detailModel.profileinfo!.isVerify == "0" ? const Padding(
-                                padding: EdgeInsets.only(top: 4.0),
-                                child: Image(image: AssetImage("assets/icons/newverfy.png"),height: 22,width: 22,),
-                              ) : detailProvider.detailModel.profileinfo!.isVerify == "2" ? const Padding(
-                                padding: EdgeInsets.only(top: 4.0),
-                                child: Image(image: AssetImage("assets/icons/approveicon.png"),height: 22,width: 22,),
-                              ) : const SizedBox()
+                              if (detailProvider.detailModel.profileinfo!.isVerify == "2") ...[
+                                const SizedBox(width: 8),
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 4.0),
+                                  child: Image(
+                                    image: AssetImage("assets/icons/approveicon.png"),
+                                    height: 22,
+                                    width: 22,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                           Text(

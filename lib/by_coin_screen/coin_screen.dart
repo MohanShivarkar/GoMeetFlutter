@@ -1829,21 +1829,26 @@ class _ByCoiinState extends State<ByCoiin> {
                         labelText: "Number of coin",
                         textInputType: TextInputType.number,
                         onChanged: (p0) {
-
-                          if(double.parse(coinamount) < double.parse(amount.text)){
-                           setState((){
-                             amount.clear();
-                             Fluttertoast.showToast(msg: "Please enter your correct coin");
-                           });
+                          final entered = double.tryParse(amount.text.trim());
+                          final available = double.tryParse(coinamount.trim()) ?? 0.0;
+                          final rate = double.tryParse(byCoinProvider.coinReportApiModel.coin_amt.toString()) ?? 0.0;
+                          if (entered == null || entered <= 0) {
+                            setState(() {
+                              finaltotal = 0;
+                            });
+                            return;
                           }
-                          else{
-                            setState((){
-                              finaltotal = double.parse(amount.text) * double.parse(byCoinProvider.coinReportApiModel.coin_amt);
+                          if (available < entered) {
+                            setState(() {
+                              amount.clear();
+                              finaltotal = 0;
+                              Fluttertoast.showToast(msg: "Please enter your correct coin");
+                            });
+                          } else {
+                            setState(() {
+                              finaltotal = entered * rate;
                             });
                           }
-
-
-                          print("+++++:---  $finaltotal");
                         },
                         validator: (value) {
                           if (value == null || value.isEmpty) {
@@ -2094,28 +2099,37 @@ class _ByCoiinState extends State<ByCoiin> {
                             Expanded(
                               child: ElevatedButton(
                                 style: ButtonStyle(fixedSize: const MaterialStatePropertyAll(Size(120, 60)),elevation: const MaterialStatePropertyAll(0),shape: MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(45))),backgroundColor:  MaterialStatePropertyAll(AppColors.appColor)),
-                                onPressed: () => {
-
-
-                                    if (_formKey.currentState?.validate() ?? false) {
-                                      if (selectType != null) {
-                                        if(double.parse(byCoinProvider.coinReportApiModel.coin_limit) > double.parse(amount.text)){
-                                          Fluttertoast.showToast(msg: "Min ${byCoinProvider.coinReportApiModel.coin_limit} coins required")
-                                        }else{
-                                          byCoinProvider.requestwithdrewApi(context: context,coin: amount.text, r_type: "$selectType", acc_number: accountNumber.text, bank_name: bankName.text, acc_name: accountHolderName.text, ifsc_code: ifscCode.text, upi_id: upi.text, paypal_id: emailId.text).then((value) {
-                                            byCoinProvider.coinreportApi(context);
-                                          },),
-                                          Navigator.pop(context),
-                                        }
-                                      } else {
-                                        Fluttertoast.showToast(msg: 'Please Select Type',timeInSecForIosWeb: 4),
-                                      }
-                                    }
-
-
-
-
-
+                                onPressed: () async {
+                                  if (!(_formKey.currentState?.validate() ?? false)) {
+                                    return;
+                                  }
+                                  if (selectType == null) {
+                                    Fluttertoast.showToast(msg: 'Please Select Type', timeInSecForIosWeb: 4);
+                                    return;
+                                  }
+                                  final minCoins = double.tryParse(byCoinProvider.coinReportApiModel.coin_limit.toString()) ?? 0.0;
+                                  final reqCoins = double.tryParse(amount.text.trim()) ?? 0.0;
+                                  if (reqCoins <= 0 || minCoins > reqCoins) {
+                                    Fluttertoast.showToast(msg: "Min ${byCoinProvider.coinReportApiModel.coin_limit} coins required");
+                                    return;
+                                  }
+                                  final ok = await byCoinProvider.requestwithdrewApi(
+                                    context: context,
+                                    coin: amount.text.trim(),
+                                    r_type: "$selectType",
+                                    acc_number: accountNumber.text,
+                                    bank_name: bankName.text,
+                                    acc_name: accountHolderName.text,
+                                    ifsc_code: ifscCode.text,
+                                    upi_id: upi.text,
+                                    paypal_id: emailId.text,
+                                  );
+                                  if (!context.mounted) return;
+                                  await byCoinProvider.coinreportApi(context);
+                                  if (!context.mounted) return;
+                                  if (ok == true) {
+                                    Navigator.pop(context);
+                                  }
                                 },
                                 child: Text('Proceed', style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: AppColors.white)),
                               ),

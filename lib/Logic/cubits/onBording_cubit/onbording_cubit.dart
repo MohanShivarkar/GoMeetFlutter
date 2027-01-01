@@ -420,11 +420,13 @@ class OnbordingCubit extends Cubit<OnbordingState> {
   }) async {
     emit(LoadingState());
     try {
+      final cleanCode = code.trim();
+      final isTotpCode = RegExp(r'^\d{6}$').hasMatch(cleanCode);
       final response = await _api.sendRequest.post(
         "${Config.baseUrlApi}${Config.mfaVerifyApi}",
         data: {
           "challenge_id": challengeId.trim(),
-          "code": code.trim(),
+          if (isTotpCode) "code": cleanCode else "recovery_code": cleanCode,
         },
       );
       final result = ApiActionResult.fromResponseData(

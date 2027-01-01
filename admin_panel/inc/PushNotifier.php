@@ -210,6 +210,36 @@ function lc_mint_fcm_access_token($serviceAccount)
 }
 
 /**
+ * Builds a deep-link URL for background Web Push clicks so clicking a
+ * notification opens the matching chat/call/match inside `/app/`.
+ */
+function lc_build_webpush_link($dataPayload)
+{
+    $base = 'https://lovecloud24.com/app/';
+    if (!is_array($dataPayload)) {
+        return $base;
+    }
+    $params = array();
+    $type = trim((string)($dataPayload['type'] ?? ''));
+    if ($type !== '') {
+        $params['push_type'] = $type;
+    }
+    $senderId = trim((string)($dataPayload['id'] ?? ''));
+    if ($senderId !== '') {
+        $params['push_uid'] = $senderId;
+    }
+    $senderName = trim((string)($dataPayload['name'] ?? ''));
+    if ($senderName !== '') {
+        $params['push_name'] = substr($senderName, 0, 80);
+    }
+    $channel = trim((string)($dataPayload['channel_id'] ?? ($dataPayload['vcId'] ?? ($dataPayload['Audio'] ?? ''))));
+    if ($channel !== '') {
+        $params['push_channel'] = $channel;
+    }
+    return empty($params) ? $base : ($base . '?' . http_build_query($params));
+}
+
+/**
  * Records a notification in `tbl_notification` and dispatches FCM HTTP v1 push
  * notifications to all registered devices for `$receiverUid` when server-side
  * Firebase service account credentials are configured.
@@ -264,6 +294,8 @@ function lc_send_fcm_push($dating, $receiverUid, $title, $body, $dataPayload = a
     $sent = 0;
     $failed = 0;
 
+    $webDeepLink = lc_build_webpush_link($stringData);
+
     foreach ($tokens as $row) {
         $payload = array(
             'message' => array(
@@ -301,7 +333,7 @@ function lc_send_fcm_push($dating, $receiverUid, $title, $body, $dataPayload = a
                         'badge' => 'https://lovecloud24.com/app/icons/Icon-192.png',
                     ),
                     'fcm_options' => array(
-                        'link' => 'https://lovecloud24.com/app/',
+                        'link' => $webDeepLink,
                     ),
                 ),
             ),

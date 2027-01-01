@@ -915,6 +915,17 @@ updateIsSearch(){
       if (mediaUrl.isEmpty) {
         throw StateError('Uploaded media URL is missing.');
       }
+      final signedRel = (mediaMap['signedUrl'] ?? '').toString().trim();
+      if (signedRel.isNotEmpty) {
+        final normalizedApi = Config.baseUrlApi.endsWith('/')
+            ? Config.baseUrlApi.substring(0, Config.baseUrlApi.length - 1)
+            : Config.baseUrlApi;
+        final fullSigned = signedRel.startsWith('http://') ||
+                signedRel.startsWith('https://')
+            ? signedRel
+            : '$normalizedApi/${signedRel.startsWith('/') ? signedRel.substring(1) : signedRel}';
+        ChatMediaHelper.cacheSignedUrl(mediaUrl, fullSigned);
+      }
 
       item.progress = 0.98;
       notifyListeners();

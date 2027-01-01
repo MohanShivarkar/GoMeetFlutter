@@ -115,8 +115,10 @@ class _CallDeepLinkScreenState extends State<CallDeepLinkScreen> {
         CallSignalHelper.shouldAcceptIncomingCall(
           data: data,
           myUid: myUid,
+          isAlreadyInCall: CallSignalHelper.isInActiveCall,
           maxAgeSeconds: _deepLinkMaxAgeSeconds,
         )) {
+      CallSignalHelper.isInActiveCall = true;
       final channel = (data['channel'] ?? '').toString().trim();
       final callerId = (data['callerId'] ?? '').toString().trim();
       final callerName = (data['callerName'] ?? 'User').toString().trim();

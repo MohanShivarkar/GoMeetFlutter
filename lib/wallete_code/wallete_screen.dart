@@ -1030,7 +1030,7 @@ class _Wallete_ScreenState extends State<Wallete_Screen> {
                                         ],
                                       ),
                                       Spacer(),
-                                      Lottie.asset('assets/lottie/maintance_mode.json',height: 120),
+                                      Lottie.asset('assets/lottie/refer&earnscreen.json',height: 120),
                                     ],
                                   )
                                   ],

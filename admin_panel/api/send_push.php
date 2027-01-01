@@ -1,6 +1,7 @@
 <?php
 require dirname(__DIR__) . '/inc/Connection.php';
 require_once dirname(__DIR__) . '/inc/SessionAuth.php';
+require_once dirname(__DIR__) . '/inc/UserAuth.php';
 require_once dirname(__DIR__) . '/inc/PushNotifier.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -17,6 +18,13 @@ try {
         lc_json_response(422, false, 'A valid receiver_id is required.');
     }
 
+    $pushRlKey = 'sender_' . $senderUid;
+    if (!lc_rate_limit_allowed($dating, 'send_push', $pushRlKey, 30, 60)) {
+        lc_json_response(429, false, 'You are sending notifications too quickly. Please wait a moment.', array(
+            'code' => 'RATE_LIMITED',
+        ));
+    }
+
     $receiver = lc_user($dating, $receiverUid);
     if (!$receiver || (int)$receiver['status'] !== 1) {
         lc_json_response(404, false, 'Recipient account not found.');
@@ -31,17 +39,33 @@ try {
         lc_json_response(422, false, 'Invalid notification type.');
     }
 
+    // Use server-authoritative sender name and avatar (never trust client-spoofed sender metadata)
     $sender = lc_user($dating, $senderUid);
-    $senderName = trim((string)($data['sender_name'] ?? ($sender['name'] ?? 'Someone')));
-    $senderPic = trim((string)($data['sender_pic'] ?? ($sender['profile_pic'] ?? '')));
+    $senderName = trim((string)($sender['name'] ?? 'Someone'));
+    if ($senderName === '') {
+        $senderName = 'Someone';
+    }
+    $senderPic = trim((string)($sender['profile_pic'] ?? ''));
     if ($senderPic === '' && !empty($sender['other_pic'])) {
         $parts = explode('$;', (string)$sender['other_pic']);
         $senderPic = trim((string)$parts[0]);
     }
 
-    $title = trim((string)($data['title'] ?? $senderName));
-    $body = trim((string)($data['body'] ?? 'You have a new notification.'));
-    $channelId = trim((string)($data['channel_id'] ?? ''));
+    $title = trim(strip_tags((string)($data['title'] ?? $senderName)));
+    if ($title === '' || strlen($title) > 120) {
+        $title = $senderName;
+    }
+    if (in_array($type, array('audio_call', 'video_call'), true)) {
+        $title = $senderName;
+    }
+    $body = trim(strip_tags((string)($data['body'] ?? 'You have a new notification.')));
+    if ($body === '') {
+        $body = 'You have a new notification.';
+    }
+    $body = substr($body, 0, 240);
+    $channelId = preg_replace('/[^A-Za-z0-9_\-]/', '', (string)($data['channel_id'] ?? ''));
+
+    lc_rate_limit_record($dating, 'send_push', $pushRlKey);
 
     $pushData = array(
         'type' => $type,

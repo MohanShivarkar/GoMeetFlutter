@@ -272,6 +272,7 @@ class HomeProvider extends ChangeNotifier {
   late NotificationModel notificationModel;
 
   bool isNotification = true;
+  String? notificationError;
 
   updateNotification(bool value) {
     isNotification = value;
@@ -282,6 +283,7 @@ class HomeProvider extends ChangeNotifier {
     Map data = {
       "uid": "$uid"
     };
+    notificationError = null;
     try {
       var response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.notificationList}", data: data);
 
@@ -290,9 +292,17 @@ class HomeProvider extends ChangeNotifier {
         isNotification = false;
         notifyListeners();
       } else {
-        Fluttertoast.showToast(msg: "${response.data["ResponseMsg"]}");
+        notificationError = (response.data is Map && response.data["ResponseMsg"] != null)
+            ? response.data["ResponseMsg"].toString()
+            : "Unable to load notifications.";
+        isNotification = false;
+        notifyListeners();
+        Fluttertoast.showToast(msg: notificationError!);
       }
     } catch (e) {
+      notificationError = "Unable to load notifications. Please try again.";
+      isNotification = false;
+      notifyListeners();
       print(e);
     }
   }
@@ -637,6 +647,7 @@ class HomeProvider extends ChangeNotifier {
                                 searchPreference = 2;
                                 selectRelationShip = -1;
                                 selectReligion = -1;
+                                selectverfy = -1;
                                 interestList = [];
                                 languageList = [];
                                 notifyListeners();
@@ -682,7 +693,9 @@ class HomeProvider extends ChangeNotifier {
                                 child: SvgPicture.asset(
                                   "assets/icons/times.svg",
                                   colorFilter: ColorFilter.mode(
-                                      AppColors.black, BlendMode.srcIn),)),
+                                      Theme.of(context).iconTheme.color ??
+                                          Theme.of(context).colorScheme.onSurface,
+                                      BlendMode.srcIn),)),
 
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -781,7 +794,11 @@ class HomeProvider extends ChangeNotifier {
                               data: SliderThemeData(
                                   overlayShape: SliderComponentShape.noOverlay),
                               child: RangeSlider(
-                                values: ageRangeValues,
+                                values: RangeValues(
+                                  ageRangeValues.start.clamp(18.0, 100.0),
+                                  ageRangeValues.end.clamp(18.0, 100.0),
+                                ),
+                                min: 18,
                                 max: 100,
                                 activeColor: AppColors.appColor,
                                 inactiveColor: Theme
@@ -896,7 +913,7 @@ class HomeProvider extends ChangeNotifier {
                                     runSpacing: 13,
                                     children: [
                                       for (int a = 0; a <
-                                          editPro.interest!.length; a++)
+                                          (editPro.interest?.length ?? 0); a++)
                                         Builder(builder: (context) {
                                           Interestlist data = editPro
                                               .interest![a];
@@ -991,7 +1008,7 @@ class HomeProvider extends ChangeNotifier {
                                   runSpacing: 13,
                                   children: [
                                     for (int a = 0;
-                                    a < editPro.language!.length;
+                                    a < (editPro.language?.length ?? 0);
                                     a++)
                                       Builder(builder: (context) {
                                         Languagelist data = editPro
@@ -1082,7 +1099,7 @@ class HomeProvider extends ChangeNotifier {
                                   runSpacing: 13,
                                   children: [
                                     for (int a = 0;
-                                    a < editPro.religion!.length;
+                                    a < (editPro.religion?.length ?? 0);
                                     a++)
                                       Builder(builder: (context) {
                                         Religionlist data = editPro.religion![a];
@@ -1159,7 +1176,7 @@ class HomeProvider extends ChangeNotifier {
                                   runSpacing: 13,
                                   children: [
                                     for (int a = 0; a <
-                                        editPro.relationShip!.length; a++)
+                                        (editPro.relationShip?.length ?? 0); a++)
                                       Builder(
                                           builder: (context) {
                                             Goallist data =

@@ -2,6 +2,7 @@
 require dirname(dirname(__FILE__)) . '/inc/Connection.php';
 require_once dirname(dirname(__FILE__)) . '/inc/ProfileMedia.php';
 require_once dirname(dirname(__FILE__)) . '/inc/SessionAuth.php';
+require_once dirname(dirname(__FILE__)) . '/inc/UserAuth.php';
 require_once dirname(dirname(__FILE__)) . '/inc/OtpAuth.php';
 header('Content-Type: application/json');
 
@@ -10,14 +11,17 @@ $uid = $authSession['uid'];
 $name = trim(strip_tags((string)($_POST['name'] ?? '')));
 $email = trim(strip_tags((string)($_POST['email'] ?? '')));
 $mobile = trim(strip_tags((string)($_POST['mobile'] ?? '')));
-$submittedPassword = strip_tags((string)($_POST['password'] ?? ''));
+$submittedPassword = (string)($_POST['password'] ?? '');
 $ccode = lc_normalize_ccode($_POST['ccode'] ?? '');
 
 if ($name === '' || $email === '' || $mobile === '' || $ccode === '') {
     lc_json_response(422, false, 'Name, email, mobile number, and country code are required.');
 }
-if ($submittedPassword !== '' && strlen($submittedPassword) < 6) {
-    lc_json_response(422, false, 'Password must be at least 6 characters.');
+if ($submittedPassword !== '') {
+    $passwordErr = lc_validate_new_password($submittedPassword);
+    if ($passwordErr !== null) {
+        lc_json_response(422, false, $passwordErr);
+    }
 }
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
     lc_json_response(422, false, 'Please enter a valid email address.');
@@ -101,22 +105,29 @@ try {
     $language = trim(strip_tags((string)($_POST['language'] ?? '')));
 
     $coords = lc_coordinates($_POST['lats'] ?? null, $_POST['longs'] ?? null);
-    $lats = $coords !== null ? (string)$coords[0] : '';
-    $longs = $coords !== null ? (string)$coords[1] : '';
+    $lats = $coords !== null ? (string)$coords[0] : (string)($existing['lats'] ?? '');
+    $longs = $coords !== null ? (string)$coords[1] : (string)($existing['longs'] ?? '');
 
     $existingHash = (string)($existing['password'] ?? '');
-    $isSamePassword = false;
-    if ($submittedPassword !== '') {
-        if (strpos($existingHash, '$2y$') === 0 || strpos($existingHash, '$2a$') === 0 || strpos($existingHash, '$argon2') === 0) {
-            $isSamePassword = password_verify($submittedPassword, $existingHash);
-        } else {
-            $isSamePassword = hash_equals($existingHash, $submittedPassword);
-        }
-    }
+    $passwordCheck = ($submittedPassword !== '')
+        ? lc_verify_user_password_detailed($existingHash, $submittedPassword)
+        : array('verified' => false, 'needs_upgrade' => false, 'matched_plaintext' => null);
+    $isSamePassword = !empty($passwordCheck['verified']);
     $passwordChanged = ($submittedPassword !== '' && !$isSamePassword);
-    $password = $passwordChanged
-        ? password_hash($submittedPassword, PASSWORD_BCRYPT)
-        : $existingHash;
+
+    if ($passwordChanged) {
+        $password = password_hash($submittedPassword, PASSWORD_DEFAULT);
+        if (!is_string($password) || $password === '') {
+            throw new RuntimeException('Unable to hash password securely.');
+        }
+    } elseif ($isSamePassword && !empty($passwordCheck['needs_upgrade']) && is_string($passwordCheck['matched_plaintext'])) {
+        $password = password_hash($passwordCheck['matched_plaintext'], PASSWORD_DEFAULT);
+        if (!is_string($password) || $password === '') {
+            $password = $existingHash;
+        }
+    } else {
+        $password = $existingHash;
+    }
 
     $stmt = lc_statement(
         $dating,

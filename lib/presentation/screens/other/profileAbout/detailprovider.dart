@@ -16,6 +16,7 @@ import '../../BottomNavBar/homeProvider/homeprovier.dart';
 class DetailProvider extends ChangeNotifier {
   final Api _api = Api();
   bool isLoading = true;
+  String? errorMessage;
   late DetailModel detailModel;
   late HomeProvider homeProvider;
 
@@ -38,6 +39,8 @@ class DetailProvider extends ChangeNotifier {
       required String lat,
       required String long,
       required String profileId}) async {
+    isLoading = true;
+    errorMessage = null;
     try {
       Map data = {
         "uid": uid,
@@ -48,15 +51,25 @@ class DetailProvider extends ChangeNotifier {
 
       var response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.profileInfo}", data: data);
 
-      if (response.statusCode == 200) {
-        isLoading = false;
+      if (response.statusCode == 200 && response.data is Map && response.data['Result'] == 'true') {
         detailModel = DetailModel.fromJson(response.data);
+        errorMessage = null;
+        isLoading = false;
         notifyListeners();
+        return detailModel;
       } else {
-        return DetailModel.fromJson(response.data);
+        errorMessage = (response.data is Map && response.data['ResponseMsg'] != null)
+            ? response.data['ResponseMsg'].toString()
+            : 'Unable to load profile details.';
+        isLoading = false;
+        notifyListeners();
+        return null;
       }
     } catch (e) {
-      rethrow;
+      errorMessage = 'Unable to load profile details. Please try again.';
+      isLoading = false;
+      notifyListeners();
+      return null;
     }
   }
 

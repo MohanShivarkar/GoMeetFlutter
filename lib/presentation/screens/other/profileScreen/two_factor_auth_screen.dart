@@ -111,7 +111,7 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
     try {
       final res = await _api.sendRequest.post(
         '${Config.baseUrlApi}${Config.mfaSetupApi}',
-        data: {'action': 'start'},
+        data: {'action': 'begin'},
       );
       final data = _decodeMap(res.data);
       if (!mounted) return;

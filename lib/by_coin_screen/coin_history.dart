@@ -36,7 +36,7 @@ class _CoinHistoryState extends State<CoinHistory> with TickerProviderStateMixin
     super.dispose();
   }
 
-  String capitalize(String s) => s[0].toUpperCase() + s.substring(1);
+  String capitalize(String s) => s.isEmpty ? '' : s[0].toUpperCase() + s.substring(1);
 
   @override
   Widget build(BuildContext context) {
@@ -280,7 +280,9 @@ class _CoinHistoryState extends State<CoinHistory> with TickerProviderStateMixin
                                                     ),
                                                     const Spacer(),
                                                     Image(
-                                                      image: NetworkImage('${Config.baseUrl}/${byCoinProvider.payOutListApiModel.payoutlist[index].proof}'),
+                                                      image: NetworkImage(
+                                                        '${Config.baseUrl.endsWith('/') ? Config.baseUrl : '${Config.baseUrl}/'}${byCoinProvider.payOutListApiModel.payoutlist[index].proof.replaceFirst(RegExp(r'^/+'), '')}',
+                                                      ),
                                                       height: 80,
                                                       width: 80,
                                                       fit: BoxFit.cover,

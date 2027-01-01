@@ -29,7 +29,7 @@ class _LikeMatchScreenState extends State<LikeMatchScreen> with TickerProviderSt
     super.initState();
     likeMatchProvider = Provider.of<LikeMatchProvider>(context,listen: false);
     controller = AnimationController(vsync: this);
-    if(likeMatchProvider.isHome){
+    if(likeMatchProvider.isHome && likeMatchProvider.likeMatchData.isNotEmpty){
       likeMatchProvider.profileViewApi(uid: Provider.of<HomeProvider>(context,listen: false).uid, profileId: likeMatchProvider.likeMatchData.first.profileId);
     }
   }
@@ -46,7 +46,29 @@ class _LikeMatchScreenState extends State<LikeMatchScreen> with TickerProviderSt
     return Scaffold(
       appBar: AppBar(leading: const BackButtons(),
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,),
-      body: Stack(
+      body: likeMatchProvider.likeMatchData.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      AppLocalizations.of(context)?.translate("No match selected.") ??
+                          "No match selected.",
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                    const SizedBox(height: 16),
+                    MainButton(
+                      title: AppLocalizations.of(context)?.translate("Keep Swiping") ??
+                          "Keep Swiping",
+                      onTap: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : Stack(
         alignment: Alignment.center,
         children: [
           Lottie.asset("assets/Image/multiheart.json",controller: controller,
@@ -205,8 +227,26 @@ class _LikeMatchScreenState extends State<LikeMatchScreen> with TickerProviderSt
                 child: Column(
                   children: [
                     MainButton(title: AppLocalizations.of(context)?.translate("Send a message") ?? "Send a message",iconpath: "assets/icons/chattingIcon.svg",onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(context, MaterialPageRoute(builder: (context) => ChattingPage(resiverUserId: likeMatchProvider.likeMatchData[likeMatchProvider.interIndex].profileId, resiverUseremail: likeMatchProvider.likeMatchData[likeMatchProvider.interIndex].profileName, proPic: likeMatchProvider.likeMatchData[likeMatchProvider.interIndex].profileImages.first),));
+                      final items = likeMatchProvider.likeMatchData;
+                      if (items.isEmpty) {
+                        Navigator.pop(context);
+                        return;
+                      }
+                      final safeIdx = likeMatchProvider.interIndex.clamp(0, items.length - 1);
+                      final match = items[safeIdx];
+                      final profileId = match.profileId;
+                      final profileName = match.profileName;
+                      final proPic = match.profileImages.isNotEmpty ? match.profileImages.first : '';
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ChattingPage(
+                            resiverUserId: profileId,
+                            resiverUseremail: profileName,
+                            proPic: proPic,
+                          ),
+                        ),
+                      );
                     },),
                     const SizedBox(height: 10,),
                     MainButton(title: AppLocalizations.of(context)?.translate("Keep Swiping") ?? "Keep Swiping",iconpath: "assets/icons/swiping.svg",onTap: () {

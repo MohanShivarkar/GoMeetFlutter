@@ -12,6 +12,7 @@
  */
 require dirname(__DIR__) . '/inc/Connection.php';
 require_once dirname(__DIR__) . '/inc/SessionAuth.php';
+require_once dirname(__DIR__) . '/inc/DiscoveryMatch.php';
 require_once dirname(__DIR__) . '/inc/AgoraRtcToken.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -20,6 +21,20 @@ try {
     $data = lc_request_json();
     $authSession = lc_require_authenticated_session($dating, $data['uid'] ?? null);
     $uid = (int)$authSession['uid'];
+
+    $viewer = lc_user($dating, $uid);
+    if (!$viewer || (int)$viewer['status'] !== 1) {
+        lc_json_response(404, false, 'User account not found.');
+    }
+    $planState = lc_effective_plan_state($dating, $viewer, is_array($set) ? $set : array());
+    if (!$planState['audio_video']) {
+        lc_json_response(
+            403,
+            false,
+            'Upgrade to a premium plan to place audio or video calls.',
+            array('code' => 'PLAN_REQUIRED', 'feature' => 'audio_video')
+        );
+    }
 
     $channel = isset($data['channel']) ? trim((string)$data['channel']) : '';
     if ($channel === '' || strlen($channel) > 64) {

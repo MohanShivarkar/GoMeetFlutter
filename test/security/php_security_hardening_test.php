@@ -215,11 +215,24 @@ assert_true(strpos($planPurchase, 'tbl_razorpay_orders') !== false && strpos($pl
 $editProfile = file_get_contents($root . '/admin_panel/api/edit_profile.php');
 assert_true(strpos($editProfile, 'password_hash(') !== false, 'edit_profile.php hashes passwords with password_hash()');
 
+$regUser = file_get_contents($root . '/admin_panel/api/reg_user.php');
+assert_true(strpos($regUser, 'lc_hash_user_password(') !== false && strpos($regUser, 'lc_sanitize_user_for_client') !== false, 'reg_user.php hashes passwords securely and strips password from response');
+
+$userLogin = file_get_contents($root . '/admin_panel/api/user_login.php');
+assert_true(strpos($userLogin, 'lc_verify_user_password_detailed(') !== false && strpos($userLogin, 'lc_upgrade_user_password_if_needed(') !== false, 'user_login.php verifies passwords and upgrades legacy hashes after auth');
+
 $identityDoc = file_get_contents($root . '/admin_panel/api/identity_doc.php');
 assert_true(strpos($identityDoc, 'lc_sanitize_user_for_client') !== false && strpos($identityDoc, '\xFF\xD8\xFF') !== false && strpos($identityDoc, 'WEBP') !== false, 'identity_doc.php validates image magic bytes and strips sensitive fields');
 
 $chatMedia = file_get_contents($root . '/admin_panel/api/chat_media_file.php');
-assert_true(strpos($chatMedia, 'MEDIA_ACCESS_DENIED') !== false && strpos($chatMedia, 'hash_equals') !== false, 'chat_media_file.php enforces room membership and HMAC signed URL verification');
+$chatMediaInc = file_get_contents($root . '/admin_panel/inc/ChatMedia.php');
+assert_true(
+    strpos($chatMedia, 'MEDIA_ACCESS_DENIED') !== false &&
+    strpos($chatMedia, 'AUTH_REQUIRED') !== false &&
+    strpos($chatMedia, 'lc_chat_verify_media_signature') !== false &&
+    strpos($chatMediaInc, 'hash_equals') !== false,
+    'chat_media_file.php enforces room membership and HMAC signed URL verification'
+);
 
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

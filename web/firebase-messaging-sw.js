@@ -18,6 +18,36 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
+const OFFLINE_CACHE = 'lovecloud-offline-v1';
+const OFFLINE_URL = '/app/offline.html';
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(OFFLINE_CACHE).then((cache) => cache.add(OFFLINE_URL).catch(() => {}))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate') {
+    return;
+  }
+  event.respondWith(
+    fetch(event.request).catch(async () => {
+      const cache = await caches.open(OFFLINE_CACHE);
+      const offlinePage = await cache.match(OFFLINE_URL);
+      return offlinePage || new Response('Offline — please reconnect and reload.', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+      });
+    })
+  );
+});
+
 messaging.onBackgroundMessage((payload) => {
   const data = (payload && payload.data) || {};
   const notification = (payload && payload.notification) || {};

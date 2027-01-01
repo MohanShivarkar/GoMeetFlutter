@@ -7,6 +7,7 @@ import 'package:dating/core/api_result.dart';
 import 'package:dating/core/config.dart';
 import 'package:dating/core/push_notification_manager.dart';
 import 'package:dating/presentation/firebase/auth_firebase.dart';
+import 'package:dating/presentation/firebase/chat_media_helper.dart';
 import 'package:dating/presentation/firebase/chat_page.dart';
 import 'package:dating/presentation/firebase/chat_service.dart' show ChatServices;
 import 'package:dating/presentation/firebase/chatting_provider.dart';
@@ -153,6 +154,7 @@ class AuthCubit extends Cubit<AuthStates> {
     } catch (_) {}
 
     await Preferences.clear();
+    ChatMediaHelper.clearSignedUrlCache();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setDouble("rediuse", 0);

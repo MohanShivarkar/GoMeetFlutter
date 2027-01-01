@@ -11,10 +11,10 @@ Options -Indexes
     RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
 
     # Block direct web access to internal directories
-    RewriteRule ^(migrations|inc|backups|\.git)/ - [F,L,NC]
+    RewriteRule ^(migrations|inc|backups|logs|\.git)/ - [F,L,NC]
 </IfModule>
 
-<FilesMatch "\.(sql|env|log|bak|ini|sh|pem|key|md|yml|yaml|lock)$">
+<FilesMatch "\.(sql|env|log|bak|ini|sh|pem|key|md|yml|yaml|lock|json)$">
     Require all denied
 </FilesMatch>
 

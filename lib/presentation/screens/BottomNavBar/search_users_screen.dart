@@ -238,7 +238,7 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
                                 final age = (user['profile_age'] ?? '').toString().trim();
                                 final bio = (user['profile_bio'] ?? '').toString().trim();
                                 final dist = (user['profile_distance'] ?? '').toString().trim();
-                                final isVerified = (user['is_verify'] ?? '0').toString() == '1';
+                                final isVerified = (user['is_verify'] ?? '0').toString() == '2';
                                 final imgs = user['profile_images'] is List ? user['profile_images'] as List : const [];
                                 final rawImg = imgs.isNotEmpty ? imgs.first.toString() : '';
                                 final avatarUrl = rawImg.isNotEmpty

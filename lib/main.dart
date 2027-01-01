@@ -41,14 +41,47 @@ import 'package:provider/provider.dart';
 
 // Push notifications manager (Web + Android + iOS) & legacy OneSignal init
 import 'dart:async';
+import 'package:dating/core/config.dart';
 import 'package:dating/core/error_tracker.dart';
 import 'package:dating/core/feature_flag_service.dart';
 import 'package:dating/core/push_notification_function.dart';
 import 'package:dating/core/push_notification_manager.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
+DateTime _lcErrorWindowStart = DateTime.fromMillisecondsSinceEpoch(0);
+int _lcErrorWindowCount = 0;
+
+void _installClientErrorSink() {
+  final dio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 4),
+    sendTimeout: const Duration(seconds: 4),
+    receiveTimeout: const Duration(seconds: 4),
+  ));
+  ErrorTracker.instance.onReport = (ErrorRecord record) {
+    if (!kReleaseMode) return;
+    final now = DateTime.now();
+    if (now.difference(_lcErrorWindowStart).inSeconds >= 60) {
+      _lcErrorWindowStart = now;
+      _lcErrorWindowCount = 0;
+    }
+    if (_lcErrorWindowCount >= 5) return;
+    _lcErrorWindowCount++;
+    unawaited(
+      dio
+          .post(
+            '${Config.baseUrlApi}client_error.php',
+            data: record.toJson(),
+          )
+          .then<void>((_) {}, onError: (_) {}),
+    );
+  };
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   ErrorTracker.instance.installGlobalHandlers();
+  _installClientErrorSink();
 
   usePathUrlStrategy();
 

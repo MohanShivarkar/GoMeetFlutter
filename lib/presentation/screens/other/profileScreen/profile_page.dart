@@ -401,21 +401,28 @@ class _ProfilePageState extends State<ProfilePage> {
 
                                    Builder(
                                      builder: (context) {
-                                       final profileList = state.homeData.profilelist;
-                                       if (profileList == null || profileList.isEmpty) {
-                                         return const SizedBox();
-                                       }
-                                       final safeIndex = (homeProvider.currentIndex >= 0 && homeProvider.currentIndex < profileList.length)
-                                           ? homeProvider.currentIndex
-                                           : 0;
-                                       final ratioStr = profileList[safeIndex].matchRatio?.toString().split(".").first ?? "100";
-                                       final ratioVal = (double.tryParse(ratioStr) ?? 100.0) / 100.0;
+                                       final u = homeProvider.userlocalData.userLogin;
+                                       int filled = 0;
+                                       const int total = 11;
+                                       if ((u?.name ?? '').trim().isNotEmpty) filled++;
+                                       if ((u?.profileBio ?? '').trim().isNotEmpty) filled++;
+                                       if ((u?.profilePic ?? '').trim().isNotEmpty) filled++;
+                                       if ((u?.otherPic ?? '').trim().isNotEmpty) filled++;
+                                       if (u?.birthDate != null) filled++;
+                                       if ((u?.gender ?? '').trim().isNotEmpty) filled++;
+                                       if ((u?.interest ?? '').trim().isNotEmpty) filled++;
+                                       if ((u?.language ?? '').trim().isNotEmpty) filled++;
+                                       if ((u?.religion ?? '').trim().isNotEmpty && u?.religion != '0') filled++;
+                                       if ((u?.relationGoal ?? '').trim().isNotEmpty && u?.relationGoal != '0') filled++;
+                                       if ((u?.height ?? '').trim().isNotEmpty) filled++;
+                                       final ratioVal = (filled / total).clamp(0.1, 1.0);
                                        return SizedBox(
                                          height: 70,
                                          width: 70,
                                          child: CircularProgressIndicator(
                                            strokeCap: StrokeCap.round,
                                            strokeWidth: 4,
+                                           backgroundColor: Theme.of(context).dividerTheme.color?.withOpacity(0.4),
                                            valueColor: AlwaysStoppedAnimation(AppColors.appColor),
                                            value: ratioVal,
                                          ),
@@ -487,11 +494,11 @@ class _ProfilePageState extends State<ProfilePage> {
                                                   ),
                                                 ),
                                                 const SizedBox(width: 5),
-                                                state.homeData.isVerify == "1"
+                                                state.homeData.isVerify == "2"
                                                     ? const Padding(
                                                         padding: EdgeInsets.only(top: 2.0),
                                                         child: Image(
-                                                          image: AssetImage("assets/icons/newverfy.png"),
+                                                          image: AssetImage("assets/icons/approveicon.png"),
                                                           height: 20,
                                                           width: 20,
                                                         ),
@@ -981,8 +988,31 @@ class _ProfilePageState extends State<ProfilePage> {
                       ) : SizedBox()
                     ],
                   );
-                }
-                else{
+                } else if (state is HomeErrorState) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 120),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.error_outline, size: 48, color: AppColors.appColor),
+                          const SizedBox(height: 12),
+                          Text(
+                            state.error.isNotEmpty ? state.error : "Unable to load profile data.",
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(backgroundColor: AppColors.appColor, foregroundColor: Colors.white),
+                            onPressed: () => BlocProvider.of<HomePageCubit>(context).initforHome(context),
+                            child: const Text("Retry"),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                } else {
                   return Padding(
                     padding: const EdgeInsets.only(top: 300),
                     child: Center(child: CircularProgressIndicator(color: AppColors.appColor,)),

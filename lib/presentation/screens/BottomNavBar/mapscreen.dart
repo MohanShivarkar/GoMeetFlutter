@@ -854,7 +854,7 @@ class _NearbyRadarPainter extends CustomPainter {
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(15),
-                      color: Colors.white,
+                      color: Theme.of(context).cardColor,
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -862,8 +862,8 @@ class _NearbyRadarPainter extends CustomPainter {
                         Text(
                           title,
                           maxLines: 1,
-                          style: const TextStyle(
-                            color: Colors.black,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 14,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -871,8 +871,8 @@ class _NearbyRadarPainter extends CustomPainter {
                         Text(
                           subTitle,
                           maxLines: 1,
-                          style: const TextStyle(
-                            color: Colors.black,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface.withOpacity(0.8),
                             fontSize: 14,
                             overflow: TextOverflow.ellipsis,
                           ),

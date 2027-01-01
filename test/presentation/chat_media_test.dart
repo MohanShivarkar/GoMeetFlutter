@@ -99,6 +99,49 @@ void main() {
       expect(url, contains('download=1'));
       expect(url, contains('path=images%2Fchat_media%2F29_30%2Fsample.png'));
     });
+
+    test('resolveSignedMediaUrl caches signed URLs and deduplicates concurrent fetches', () async {
+      ChatMediaHelper.clearSignedUrlCache();
+      int fetchCount = 0;
+      Future<Map<String, dynamic>?> fakeFetcher(String uri) async {
+        fetchCount++;
+        expect(uri, contains('sign=1'));
+        expect(uri, contains('path=images%2Fchat_media%2F29_30%2Fpic.png'));
+        return {
+          'Result': 'true',
+          'signed_url': 'chat_media_file.php?path=images%2Fchat_media%2F29_30%2Fpic.png&u=29&exp=2099999999&sig=abc123',
+          'expires_at': 2099999999,
+        };
+      }
+
+      final results = await Future.wait([
+        ChatMediaHelper.resolveSignedMediaUrl(
+          'images/chat_media/29_30/pic.png',
+          'https://lovecloud24.com/api',
+          fetcher: fakeFetcher,
+        ),
+        ChatMediaHelper.resolveSignedMediaUrl(
+          'images/chat_media/29_30/pic.png',
+          'https://lovecloud24.com/api',
+          fetcher: fakeFetcher,
+        ),
+      ]);
+      expect(fetchCount, 1);
+      expect(results[0], contains('sig=abc123'));
+      expect(results[1], results[0]);
+
+      // Subsequent call hits cache without another fetch
+      final cached = await ChatMediaHelper.resolveSignedMediaUrl(
+        'images/chat_media/29_30/pic.png',
+        'https://lovecloud24.com/api',
+        fetcher: fakeFetcher,
+      );
+      expect(fetchCount, 1);
+      expect(cached, results[0]);
+
+      ChatMediaHelper.clearSignedUrlCache();
+      expect(ChatMediaHelper.getCachedSignedUrl('images/chat_media/29_30/pic.png'), isNull);
+    });
   });
 
   group('Message model media serialization', () {

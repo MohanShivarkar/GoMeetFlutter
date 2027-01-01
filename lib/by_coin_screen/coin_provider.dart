@@ -53,6 +53,7 @@ class ByCoinProvider extends ChangeNotifier {
       return;
     }else{
       isLoad = true;
+      notifyListeners();
     }
 
     Map data = {
@@ -65,57 +66,58 @@ class ByCoinProvider extends ChangeNotifier {
       var response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.packagepurcheaseapi}",data: data);
       if(response.statusCode == 200){
         if(response.data["Result"] == "true"){
-          isLoad = false;
-          showDialog<String>(
-            barrierDismissible: false,
-            context: context,
-            builder: (BuildContext context) => AlertDialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20)
-              ),
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    height: 100,
-                    width: 100,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.appColor,
-                    ),
-                    child: const Center(child: Icon(Icons.check,size: 30,color: Colors.white,),),
-                  ),
-                  const SizedBox(height: 10,),
-                  Text('Plan Purchase Successful!',style: TextStyle(fontSize: 18,fontFamily: "GilroyBold",color: AppColors.appColor),),
-                  const SizedBox(height: 20,),
-                  Container(
-                      height: 60,
-                      width: MediaQuery.of(context).size.width,
+          if (context != null && (context as BuildContext).mounted) {
+            showDialog<String>(
+              barrierDismissible: false,
+              context: context,
+              builder: (BuildContext context) => AlertDialog(
+                backgroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20)
+                ),
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      height: 100,
+                      width: 100,
                       decoration: BoxDecoration(
+                        shape: BoxShape.circle,
                         color: AppColors.appColor,
-                        borderRadius: BorderRadius.circular(15),
                       ),
-                      child: ElevatedButton(
-                        style: ButtonStyle(backgroundColor: MaterialStatePropertyAll(AppColors.appColor),shape: const MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(15))))),
-                        onPressed: () {
-                          Navigator.pop(context);
-                          Navigator.pop(context);
-                        },
-                        child: Center(
-                          child: RichText(text: const TextSpan(
-                              children: [
-                                TextSpan(text: "Ok",style: TextStyle(fontSize: 15,)),
-                              ]
-                          )),
+                      child: const Center(child: Icon(Icons.check,size: 30,color: Colors.white,),),
+                    ),
+                    const SizedBox(height: 10,),
+                    Text('Coin Purchase Successful!',style: TextStyle(fontSize: 18,fontFamily: "GilroyBold",color: AppColors.appColor),),
+                    const SizedBox(height: 20,),
+                    Container(
+                        height: 60,
+                        width: MediaQuery.of(context).size.width,
+                        decoration: BoxDecoration(
+                          color: AppColors.appColor,
+                          borderRadius: BorderRadius.circular(15),
                         ),
-                      )
-                  )
-                ],
+                        child: ElevatedButton(
+                          style: ButtonStyle(backgroundColor: MaterialStatePropertyAll(AppColors.appColor),shape: const MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(15))))),
+                          onPressed: () {
+                            Navigator.pop(context);
+                            Navigator.pop(context);
+                          },
+                          child: Center(
+                            child: RichText(text: const TextSpan(
+                                children: [
+                                  TextSpan(text: "Ok",style: TextStyle(fontSize: 15,)),
+                                ]
+                            )),
+                          ),
+                        )
+                    )
+                  ],
+                ),
               ),
-            ),
-          );
+            );
+          }
           Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
         }else{
           Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
@@ -123,6 +125,9 @@ class ByCoinProvider extends ChangeNotifier {
       }
     }catch(e){
       Fluttertoast.showToast(msg: e.toString());
+    } finally {
+      isLoad = false;
+      notifyListeners();
     }
   }
 
@@ -232,13 +237,14 @@ class ByCoinProvider extends ChangeNotifier {
 
 
 
-  Future requestwithdrewApi({context,required String coin,required String r_type,required String acc_number,required String bank_name,required String acc_name,required String ifsc_code,required String upi_id,required String paypal_id}) async{
+  Future<bool> requestwithdrewApi({context,required String coin,required String r_type,required String acc_number,required String bank_name,required String acc_name,required String ifsc_code,required String upi_id,required String paypal_id}) async{
 
 
     if(isLoad){
-      return;
+      return false;
     }else{
       isLoad = true;
+      notifyListeners();
     }
 
     Map data = {
@@ -257,66 +263,71 @@ class ByCoinProvider extends ChangeNotifier {
       var response = await _api.sendRequest.post("${Config.baseUrlApi}${Config.requestwithdrewapi}",data: data);
       if(response.statusCode == 200){
         if(response.data["Result"] == "true"){
-
-          isLoad = false;
-          showDialog<String>(
-            barrierDismissible: false,
-            context: context,
-            builder: (BuildContext context) => AlertDialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20)
-              ),
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    height: 100,
-                    width: 100,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.appColor,
-                    ),
-                    child: const Center(child: Icon(Icons.check,size: 30,color: Colors.white,),),
-                  ),
-                  const SizedBox(height: 10,),
-                  Text('Coin Withdraw Successful!',style: TextStyle(fontSize: 18,fontFamily: "GilroyBold",color: AppColors.appColor),),
-                  const SizedBox(height: 20,),
-                  Container(
-                      height: 60,
-                      width: MediaQuery.of(context).size.width,
+          if (context != null && (context as BuildContext).mounted) {
+            await showDialog<String>(
+              barrierDismissible: false,
+              context: context,
+              builder: (BuildContext dialogCtx) => AlertDialog(
+                backgroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20)
+                ),
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      height: 100,
+                      width: 100,
                       decoration: BoxDecoration(
+                        shape: BoxShape.circle,
                         color: AppColors.appColor,
-                        borderRadius: BorderRadius.circular(15),
                       ),
-                      child: ElevatedButton(
-                        style: ButtonStyle(backgroundColor: MaterialStatePropertyAll(AppColors.appColor),shape: const MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(15))))),
-                        onPressed: () {
-                          Navigator.pop(context);
-                          Navigator.pop(context);
-                        },
-                        child: Center(
-                          child: RichText(text: const TextSpan(
-                              children: [
-                                TextSpan(text: "Ok",style: TextStyle(fontSize: 15,)),
-                              ]
-                          )),
+                      child: const Center(child: Icon(Icons.check,size: 30,color: Colors.white,),),
+                    ),
+                    const SizedBox(height: 10,),
+                    Text('Coin Withdraw Successful!',style: TextStyle(fontSize: 18,fontFamily: "GilroyBold",color: AppColors.appColor),),
+                    const SizedBox(height: 20,),
+                    Container(
+                        height: 60,
+                        width: MediaQuery.of(dialogCtx).size.width,
+                        decoration: BoxDecoration(
+                          color: AppColors.appColor,
+                          borderRadius: BorderRadius.circular(15),
                         ),
-                      )
-                  )
-                ],
+                        child: ElevatedButton(
+                          style: ButtonStyle(backgroundColor: MaterialStatePropertyAll(AppColors.appColor),shape: const MaterialStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(15))))),
+                          onPressed: () {
+                            Navigator.pop(dialogCtx);
+                          },
+                          child: Center(
+                            child: RichText(text: const TextSpan(
+                                children: [
+                                  TextSpan(text: "Ok",style: TextStyle(fontSize: 15,)),
+                                ]
+                            )),
+                          ),
+                        )
+                    )
+                  ],
+                ),
               ),
-            ),
-          );
+            );
+          }
 
           Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
+          return true;
         }else{
           Fluttertoast.showToast(msg: response.data["ResponseMsg"]);
         }
       }
+      return false;
     }catch(e){
       Fluttertoast.showToast(msg: e.toString());
+      return false;
+    } finally {
+      isLoad = false;
+      notifyListeners();
     }
   }
 

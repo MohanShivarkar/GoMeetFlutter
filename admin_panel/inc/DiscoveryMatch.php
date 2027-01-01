@@ -172,8 +172,10 @@ function lc_profile_payload($viewer, $profile, $coordinates, $includeLocation = 
     );
 
     if ($includeLocation) {
-        $payload['profile_lat'] = $profile['lats'];
-        $payload['profile_longs'] = $profile['longs'];
+        $latVal = is_numeric($profile['lats'] ?? null) ? round((float)$profile['lats'], 2) : null;
+        $longVal = is_numeric($profile['longs'] ?? null) ? round((float)$profile['longs'], 2) : null;
+        $payload['profile_lat'] = $latVal === null ? '' : number_format($latVal, 2, '.', '');
+        $payload['profile_longs'] = $longVal === null ? '' : number_format($longVal, 2, '.', '');
     }
     return $payload;
 }
@@ -205,13 +207,13 @@ function lc_discovery_profiles($dating, $uid, $lat = null, $long = null, $filter
         "NOT EXISTS (SELECT 1 FROM tbl_action blocked WHERE blocked.action = 'BLOCK' AND ((blocked.uid = ? AND blocked.profile_id = u.id) OR (blocked.uid = u.id AND blocked.profile_id = ?)))",
     );
     $types = 'iiiiii';
-    $params = array($uid, 80, 16, $uid, $uid, $uid);
+    $params = array($uid, 80, 18, $uid, $uid, $uid);
 
     $minAge = isset($filters['minage']) && is_numeric($filters['minage'])
-        ? max(16, min(120, (int)$filters['minage']))
-        : 16;
+        ? max(18, min(120, (int)$filters['minage']))
+        : 18;
     $maxAge = isset($filters['maxage']) && is_numeric($filters['maxage'])
-        ? max(16, min(120, (int)$filters['maxage']))
+        ? max(18, min(120, (int)$filters['maxage']))
         : 80;
     if ($minAge > $maxAge) {
         $ageSwap = $minAge;
@@ -266,7 +268,7 @@ function lc_discovery_profiles($dating, $uid, $lat = null, $long = null, $filter
         $params[] = $radius;
     }
 
-    $sql = 'SELECT u.* FROM tbl_user u WHERE ' . implode(' AND ', $conditions) . ' ORDER BY u.id DESC';
+    $sql = 'SELECT u.* FROM tbl_user u WHERE ' . implode(' AND ', $conditions) . ' ORDER BY u.id DESC LIMIT 100';
     $profiles = lc_rows($dating, $sql, $types, $params);
     $result = array();
     foreach ($profiles as $profile) {
@@ -312,7 +314,7 @@ function lc_relationship_profiles($dating, $uid, $lat = null, $long = null, $rel
         throw new InvalidArgumentException('Unsupported profile relationship.');
     }
 
-    $sql = 'SELECT DISTINCT u.* FROM tbl_user u WHERE ' . implode(' AND ', $conditions) . ' ORDER BY u.id DESC';
+    $sql = 'SELECT DISTINCT u.* FROM tbl_user u WHERE ' . implode(' AND ', $conditions) . ' ORDER BY u.id DESC LIMIT 100';
     $profiles = lc_rows($dating, $sql, $types, $params);
     $coordinates = lc_resolve_coordinates($viewer, $lat, $long);
     $result = array();
@@ -493,26 +495,94 @@ function lc_save_block_action($dating, $uid, $profileId)
     }
 }
 
-function lc_home_metadata($dating, $viewer, $settings)
+function lc_effective_plan_state($dating, $viewer, $settings)
 {
-    $planId = (int)($viewer['plan_id'] ?? 0);
-    $planInfo = $planId > 0
-        ? lc_row($dating, 'SELECT * FROM tbl_plan WHERE id = ?', 'i', array($planId))
+    $freeMode = (($settings['fmode'] ?? '') === 'Yes');
+    $rawPlanId = (int)($viewer['plan_id'] ?? 0);
+    $rawSubscribed = (int)($viewer['is_subscribe'] ?? 0) === 1;
+    $historyId = (int)($viewer['history_id'] ?? 0);
+    $history = $historyId > 0
+        ? lc_row($dating, 'SELECT * FROM plan_purchase_history WHERE id = ? LIMIT 1', 'i', array($historyId))
         : null;
 
-    if (($settings['fmode'] ?? '') === 'Yes') {
-        $directChat = $likeMenu = $chat = $audioVideo = $filterInclude = '1';
-    } else {
-        $directChat = empty($planInfo['direct_chat']) ? '0' : (string)$planInfo['direct_chat'];
-        $likeMenu = empty($planInfo['Like_menu']) ? '0' : (string)$planInfo['Like_menu'];
-        $chat = empty($planInfo['chat']) ? '0' : (string)$planInfo['chat'];
-        $audioVideo = empty($planInfo['audio_video']) ? '0' : (string)$planInfo['audio_video'];
-        $filterInclude = empty($planInfo['filter_include']) ? '0' : (string)$planInfo['filter_include'];
+    $today = date('Y-m-d');
+    $userEndDate = !empty($viewer['plan_end_date']) ? substr((string)$viewer['plan_end_date'], 0, 10) : '';
+    $histEndDate = !empty($history['expire_date']) ? substr((string)$history['expire_date'], 0, 10) : '';
+    $effectiveEndDate = $userEndDate !== '' ? $userEndDate : $histEndDate;
+    if ($userEndDate !== '' && $histEndDate !== '' && $histEndDate > $userEndDate) {
+        $effectiveEndDate = $histEndDate;
     }
 
-    $history = !empty($viewer['history_id'])
-        ? lc_row($dating, 'SELECT * FROM plan_purchase_history WHERE id = ?', 'i', array((int)$viewer['history_id']))
+    $expired = false;
+    $isActiveSub = false;
+    if ($rawSubscribed && $rawPlanId > 0) {
+        if ($effectiveEndDate !== '' && $effectiveEndDate < $today) {
+            $expired = true;
+            $isActiveSub = false;
+        } else {
+            $isActiveSub = true;
+        }
+    }
+
+    $planId = $isActiveSub ? $rawPlanId : 0;
+    $planInfo = $planId > 0
+        ? lc_row($dating, 'SELECT * FROM tbl_plan WHERE id = ? LIMIT 1', 'i', array($planId))
         : null;
+    if ($planId > 0 && !$planInfo) {
+        $planId = 0;
+        $isActiveSub = false;
+    }
+
+    if ($freeMode) {
+        $directChat = true;
+        $likeMenu = true;
+        $chat = true;
+        $audioVideo = true;
+        $filterInclude = true;
+    } elseif ($isActiveSub && $planInfo) {
+        $directChat = !empty($planInfo['direct_chat']);
+        $likeMenu = !empty($planInfo['Like_menu']);
+        $chat = !empty($planInfo['chat']);
+        $audioVideo = !empty($planInfo['audio_video']);
+        $filterInclude = !empty($planInfo['filter_include']);
+    } else {
+        $directChat = false;
+        $likeMenu = false;
+        $chat = false;
+        $audioVideo = false;
+        $filterInclude = false;
+    }
+
+    return array(
+        'is_subscribe' => $isActiveSub ? 1 : 0,
+        'plan_id' => $planId,
+        'free_mode' => $freeMode,
+        'expired' => $expired,
+        'direct_chat' => $directChat,
+        'like_menu' => $likeMenu,
+        'chat' => $chat,
+        'audio_video' => $audioVideo,
+        'filter_include' => $filterInclude,
+        'plan_title' => ($isActiveSub && !empty($planInfo['title'])) ? (string)$planInfo['title'] : 'FREE',
+        'plan_description' => ($isActiveSub && !empty($planInfo['description'])) ? (string)$planInfo['description'] : '',
+        'expire_date' => $isActiveSub ? $effectiveEndDate : '',
+        'history' => $isActiveSub ? $history : null,
+        'plan_info' => $isActiveSub ? $planInfo : null,
+    );
+}
+
+function lc_home_metadata($dating, $viewer, $settings)
+{
+    $planState = lc_effective_plan_state($dating, $viewer, $settings);
+    $planId = (int)$planState['plan_id'];
+    $history = $planState['history'];
+
+    $directChat = $planState['direct_chat'] ? '1' : '0';
+    $likeMenu = $planState['like_menu'] ? '1' : '0';
+    $chat = $planState['chat'] ? '1' : '0';
+    $audioVideo = $planState['audio_video'] ? '1' : '0';
+    $filterInclude = $planState['filter_include'] ? '1' : '0';
+
     if ($planId === 0 || empty($history['plan_title'])) {
         $plan = array(
             'plan_title' => '',
@@ -541,10 +611,11 @@ function lc_home_metadata($dating, $viewer, $settings)
         'Like_menu' => $likeMenu,
         'audio_video' => $audioVideo,
         'filter_include' => $filterInclude,
-        'plan_name' => empty($planInfo['title']) ? 'FREE' : $planInfo['title'],
+        'plan_name' => $planState['plan_title'],
         'plan_id' => (string)$planId,
-        'plan_description' => $planInfo['description'] ?? '',
-        'is_subscribe' => (string)($viewer['is_subscribe'] ?? '0'),
+        'plan_description' => $planState['plan_description'],
+        'is_subscribe' => (string)$planState['is_subscribe'],
+        'plan_expired' => $planState['expired'] ? '1' : '0',
         'plandata' => $plan,
         'chat' => $chat,
         'is_verify' => (string)($viewer['is_verify'] ?? '0'),

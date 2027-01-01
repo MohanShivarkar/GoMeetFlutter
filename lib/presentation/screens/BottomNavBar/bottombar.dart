@@ -347,12 +347,13 @@ class _BottomBarState extends State<BottomBar> {
         data: data,
         myUid: uid,
         blockedUids: blocked,
-        isAlreadyInCall: _isIncomingCallActive,
+        isAlreadyInCall: _isIncomingCallActive || CallSignalHelper.isInActiveCall,
       )) {
         return;
       }
 
       _isIncomingCallActive = true;
+      CallSignalHelper.isInActiveCall = true;
       WebCallHelper.playRingtone();
       final cName = (data["callerName"] ?? "User").toString();
       final cPic = ChatServices.firstProfileImage(data["callerPic"]?.toString());
@@ -378,12 +379,14 @@ class _BottomBarState extends State<BottomBar> {
         ),
       ).then((_) {
         WebCallHelper.stopRingtone();
-        _isIncomingCallActive = false;
-        FirebaseFirestore.instance
-            .collection("user_calls")
-            .doc(uid)
-            .set({"status": "idle"}, SetOptions(merge: true))
-            .catchError((_) {});
+        _isIncomingCallActive = CallSignalHelper.isInActiveCall;
+        if (!CallSignalHelper.isInActiveCall) {
+          FirebaseFirestore.instance
+              .collection("user_calls")
+              .doc(uid)
+              .set({"status": "idle"}, SetOptions(merge: true))
+              .catchError((_) {});
+        }
       });
     });
   }

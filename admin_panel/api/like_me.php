@@ -8,12 +8,35 @@ $data = json_decode(file_get_contents('php://input'), true);
 $uid = lc_require_authenticated_uid($dating, is_array($data) ? ($data['uid'] ?? null) : null);
 
 try {
+    $viewer = lc_user($dating, $uid);
+    if (!$viewer || (int)$viewer['status'] !== 1) {
+        http_response_code(404);
+        echo json_encode(array(
+            'ResponseCode' => '404',
+            'Result' => 'false',
+            'ResponseMsg' => 'User is unavailable.',
+            'likemelist' => array(),
+        ));
+        exit();
+    }
+
+    $planState = lc_effective_plan_state($dating, $viewer, is_array($set) ? $set : array());
+    if (!$planState['like_menu']) {
+        lc_json_response(
+            403,
+            false,
+            'Upgrade to a premium plan to see who liked you.',
+            array('code' => 'PLAN_REQUIRED', 'feature' => 'like_menu', 'likemelist' => array())
+        );
+    }
+
     $profiles = lc_relationship_profiles(
         $dating,
         $uid,
         $data['lats'] ?? null,
         $data['longs'] ?? null,
-        'incoming'
+        'incoming',
+        $viewer
     );
     echo json_encode(array(
         'ResponseCode' => '200',

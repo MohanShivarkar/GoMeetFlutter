@@ -67,6 +67,7 @@ class _PickUpAudioCallState extends State<PickUpAudioCall> {
   @override
   void initState() {
     super.initState();
+    CallSignalHelper.isInActiveCall = true;
     WebCallHelper.stopRingtone();
     audioCallProvider = Provider.of<AudioCallProvider>(context, listen: false);
     final effectiveKey = CallSignalHelper.resolveAgoraAppId(agoraVcKey);
@@ -151,6 +152,7 @@ class _PickUpAudioCallState extends State<PickUpAudioCall> {
     _logAudioCallOnce();
     _signalSub?.cancel();
     WebCallHelper.stopRingtone();
+    CallSignalHelper.isInActiveCall = false;
     unawaited(isAudio(widget.channel, false).catchError((_) {}));
     unawaited(audioCallProvider.leave());
     super.dispose();

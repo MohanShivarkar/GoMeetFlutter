@@ -60,9 +60,9 @@ function lc_mfa_encryption_key(): string
     if ($envKey !== '') {
         return hash('sha256', $envKey, true);
     }
-    $saPath = __DIR__ . '/firebase_service_account.json';
-    if (is_file($saPath)) {
-        return hash('sha256', 'lc_mfa_v1|' . (string)@file_get_contents($saPath), true);
+    $env = strtolower(trim((string)(getenv('LOVECLOUD_ENV') ?: '')));
+    if ($env === 'production') {
+        throw new RuntimeException('LOVECLOUD_MFA_KEY must be configured in production.');
     }
     return hash('sha256', 'lc_mfa_local_dev|' . __DIR__, true);
 }

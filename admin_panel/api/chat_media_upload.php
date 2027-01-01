@@ -59,12 +59,18 @@ try {
     $roomId = lc_chat_room_id($uid, $receiverId);
     $relativePath = lc_save_chat_media($roomId, $bytes, $meta['ext']);
     $displayName = lc_chat_sanitize_filename($originalName, $meta['ext']);
+    $signedUrl = null;
+    try {
+        $signedParams = lc_chat_sign_media_params($relativePath, $uid);
+        $signedUrl = 'chat_media_file.php?' . http_build_query($signedParams);
+    } catch (Throwable $ignore) {}
 
     lc_json_response(200, true, 'Media uploaded successfully.', array(
         'media' => array(
             'roomId' => $roomId,
             'mediaType' => $meta['media_type'],
             'mediaUrl' => $relativePath,
+            'signedUrl' => $signedUrl,
             'fileName' => $displayName,
             'mimeType' => $meta['mime'],
             'fileSize' => $meta['size'],

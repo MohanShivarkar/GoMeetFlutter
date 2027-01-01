@@ -66,13 +66,29 @@ class MessageBubble extends StatefulWidget {
 }
 
 class _MessageBubbleState extends State<MessageBubble> {
+  Future<String>? _signedImageUrlFuture;
+  String? _signedImageSource;
+
+  Future<String> _ensureSignedImageUrl() {
+    final raw = (widget.message.mediaUrl ?? '').trim();
+    if (_signedImageUrlFuture == null || _signedImageSource != raw) {
+      _signedImageSource = raw;
+      final cached = ChatMediaHelper.getCachedSignedUrl(
+        raw,
+        fileName: widget.message.fileName,
+      );
+      _signedImageUrlFuture = cached != null
+          ? Future<String>.value(cached)
+          : ChatMediaHelper.resolveSignedMediaUrl(
+              raw,
+              Config.baseUrlApi,
+              fileName: widget.message.fileName,
+            );
+    }
+    return _signedImageUrlFuture!;
+  }
+
   void _openImageLightbox(BuildContext context, String imageUrl, String? fileName) {
-    final downloadUrl = ChatMediaHelper.resolveMediaUrl(
-      widget.message.mediaUrl,
-      Config.baseUrlApi,
-      download: true,
-      fileName: fileName,
-    );
     showDialog<void>(
       context: context,
       barrierColor: Colors.black87,
@@ -115,8 +131,17 @@ class _MessageBubbleState extends State<MessageBubble> {
                     tooltip: 'Download image',
                     style: IconButton.styleFrom(backgroundColor: Colors.black54),
                     icon: const Icon(Icons.download_rounded, color: Colors.white),
-                    onPressed: () {
-                      ChatMediaIO.downloadFile(downloadUrl, fileName: fileName);
+                    onPressed: () async {
+                      final signedDownload =
+                          await ChatMediaHelper.resolveSignedMediaUrl(
+                        widget.message.mediaUrl,
+                        Config.baseUrlApi,
+                        download: true,
+                        fileName: fileName,
+                      );
+                      if (signedDownload.isNotEmpty) {
+                        ChatMediaIO.downloadFile(signedDownload, fileName: fileName);
+                      }
                     },
                   ),
                   const SizedBox(width: 6),
@@ -136,89 +161,102 @@ class _MessageBubbleState extends State<MessageBubble> {
   }
 
   Widget _buildImageContent(BuildContext context, Color textColor) {
-    final imageUrl = ChatMediaHelper.resolveMediaUrl(
+    final cachedUrl = ChatMediaHelper.getCachedSignedUrl(
       widget.message.mediaUrl,
-      Config.baseUrlApi,
       fileName: widget.message.fileName,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        GestureDetector(
-          onTap: imageUrl.isEmpty
-              ? null
-              : () => _openImageLightbox(context, imageUrl, widget.message.fileName),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 240,
-                maxHeight: 260,
-                minWidth: 140,
-                minHeight: 100,
-              ),
-              child: Image.network(
-                imageUrl,
-                fit: BoxFit.cover,
-                loadingBuilder: (context, child, loadingProgress) {
-                  if (loadingProgress == null) return child;
-                  final expected = loadingProgress.expectedTotalBytes;
-                  final value = expected != null && expected > 0
-                      ? loadingProgress.cumulativeBytesLoaded / expected
-                      : null;
-                  return Container(
-                    width: 200,
-                    height: 150,
-                    color: Colors.black12,
-                    alignment: Alignment.center,
-                    child: CircularProgressIndicator(
-                      value: value,
-                      strokeWidth: 2.5,
-                      color: widget.isMe ? Colors.white : AppColors.appColor,
-                    ),
-                  );
-                },
-                errorBuilder: (_, __, ___) => Container(
-                  width: 200,
-                  height: 120,
-                  color: Colors.black12,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.broken_image_outlined, color: textColor.withOpacity(0.7)),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Image unavailable',
-                        style: TextStyle(fontSize: 12, color: textColor.withOpacity(0.75)),
-                      ),
-                    ],
+    return FutureBuilder<String>(
+      future: cachedUrl != null ? null : _ensureSignedImageUrl(),
+      initialData: cachedUrl,
+      builder: (context, snapshot) {
+        final imageUrl = (snapshot.data ?? '').trim();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GestureDetector(
+              onTap: imageUrl.isEmpty
+                  ? null
+                  : () => _openImageLightbox(context, imageUrl, widget.message.fileName),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 240,
+                    maxHeight: 260,
+                    minWidth: 140,
+                    minHeight: 100,
                   ),
+                  child: imageUrl.isEmpty
+                      ? Container(
+                          width: 200,
+                          height: 150,
+                          color: Colors.black12,
+                          alignment: Alignment.center,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: widget.isMe ? Colors.white : AppColors.appColor,
+                          ),
+                        )
+                      : Image.network(
+                          imageUrl,
+                          fit: BoxFit.cover,
+                          loadingBuilder: (context, child, loadingProgress) {
+                            if (loadingProgress == null) return child;
+                            final expected = loadingProgress.expectedTotalBytes;
+                            final value = expected != null && expected > 0
+                                ? loadingProgress.cumulativeBytesLoaded / expected
+                                : null;
+                            return Container(
+                              width: 200,
+                              height: 150,
+                              color: Colors.black12,
+                              alignment: Alignment.center,
+                              child: CircularProgressIndicator(
+                                value: value,
+                                strokeWidth: 2.5,
+                                color: widget.isMe ? Colors.white : AppColors.appColor,
+                              ),
+                            );
+                          },
+                          errorBuilder: (_, __, ___) => Container(
+                            width: 200,
+                            height: 120,
+                            color: Colors.black12,
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.broken_image_outlined, color: textColor.withOpacity(0.7)),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Image unavailable',
+                                  style: TextStyle(fontSize: 12, color: textColor.withOpacity(0.75)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ),
-          ),
-        ),
-        if (widget.message.message.trim().isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(
-            widget.message.message,
-            style: TextStyle(fontSize: 14, color: textColor, height: 1.3),
-          ),
-        ],
-      ],
+            if (widget.message.message.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                widget.message.message,
+                style: TextStyle(fontSize: 14, color: textColor, height: 1.3),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 
   Widget _buildAudioContent(BuildContext context, Color textColor, Color subtleColor) {
-    final audioUrl = ChatMediaHelper.resolveMediaUrl(
-      widget.message.mediaUrl,
-      Config.baseUrlApi,
-      fileName: widget.message.fileName,
-    );
-    final audioKey = widget.message.id.isNotEmpty ? widget.message.id : audioUrl;
+    final rawMediaUrl = (widget.message.mediaUrl ?? '').trim();
+    final audioKey = widget.message.id.isNotEmpty ? widget.message.id : rawMediaUrl;
     final chattingProvider = Provider.of<ChattingProvider>(context, listen: true);
     final isThisPlaying = chattingProvider.playingAudioId == audioKey && chattingProvider.isAudioPlaying;
     final isThisActive = chattingProvider.playingAudioId == audioKey;
@@ -234,13 +272,22 @@ class _MessageBubbleState extends State<MessageBubble> {
         mainAxisSize: MainAxisSize.min,
         children: [
           InkWell(
-            onTap: audioUrl.isEmpty
+            onTap: rawMediaUrl.isEmpty
                 ? null
-                : () => chattingProvider.toggleAudioPlayback(
+                : () async {
+                    final signedAudioUrl =
+                        await ChatMediaHelper.resolveSignedMediaUrl(
+                      rawMediaUrl,
+                      Config.baseUrlApi,
+                      fileName: widget.message.fileName,
+                    );
+                    if (signedAudioUrl.isEmpty) return;
+                    chattingProvider.toggleAudioPlayback(
                       audioId: audioKey,
-                      url: audioUrl,
+                      url: signedAudioUrl,
                       fallbackDurationMs: widget.message.durationMs,
-                    ),
+                    );
+                  },
             borderRadius: BorderRadius.circular(20),
             child: Container(
               height: 36,
@@ -307,17 +354,23 @@ class _MessageBubbleState extends State<MessageBubble> {
         : 'Attachment';
     final sizeLabel = ChatMediaHelper.formatFileSize(widget.message.fileSize);
     final ext = ChatMediaHelper.extensionOf(fileName).toUpperCase();
-    final downloadUrl = ChatMediaHelper.resolveMediaUrl(
-      widget.message.mediaUrl,
-      Config.baseUrlApi,
-      download: true,
-      fileName: fileName,
-    );
+    final rawMediaUrl = (widget.message.mediaUrl ?? '').trim();
 
     return InkWell(
-      onTap: downloadUrl.isEmpty
+      onTap: rawMediaUrl.isEmpty
           ? null
-          : () => ChatMediaIO.downloadFile(downloadUrl, fileName: fileName),
+          : () async {
+              final signedDownloadUrl =
+                  await ChatMediaHelper.resolveSignedMediaUrl(
+                rawMediaUrl,
+                Config.baseUrlApi,
+                download: true,
+                fileName: fileName,
+              );
+              if (signedDownloadUrl.isNotEmpty) {
+                ChatMediaIO.downloadFile(signedDownloadUrl, fileName: fileName);
+              }
+            },
       borderRadius: BorderRadius.circular(10),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

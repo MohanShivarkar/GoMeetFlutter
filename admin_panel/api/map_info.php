@@ -22,8 +22,8 @@ if ($coordinates === null) {
 }
 
 $radius = is_array($data) && is_numeric($data['radius_search'] ?? null)
-    ? max(0, (float)$data['radius_search'])
-    : 0;
+    ? max(1, min(500, (float)$data['radius_search']))
+    : 50;
 try {
     $profiles = lc_discovery_profiles(
         $dating,
